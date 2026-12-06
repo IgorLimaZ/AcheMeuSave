@@ -1,0 +1,6 @@
+customtkinter
+pyyaml
+pystray
+Pillow
+psutil
+pyinstaller

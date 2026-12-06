@@ -1,0 +1,30 @@
+# gerados na compilação / em uso
+build/
+dist/
+*.spec
+__pycache__/
+# dados do usuário (ficam ao lado do programa)
+Meus Saves/
+configuracoes.json
+jogos_personalizados.json
+savefinder.log
+
+# NUNCA publicar a chave privada de assinatura
+chave_privada*
+*.key
+version_info.txt
+*.sig
+SHA256SUMS.txt
+
+# reforço de privacidade
+*.log
+*.bak
+*.pyc
+manifest_check.json
+atualizacao/
+*.pfx
+*.pem
+.env
+
+# ferramenta de assinatura: fica só no PC do autor
+ferramentas_release.py

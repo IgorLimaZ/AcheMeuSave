@@ -1,0 +1,40 @@
+name: release
+# Ao publicar uma tag (ex.: v1.0.1) gera o .exe e o código-fonte num rascunho de release.
+# A ASSINATURA (.sig) é feita por você, offline, e enviada ao rascunho antes de publicar.
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4          # ideal: fixar pelo SHA do commit
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Compilar
+        shell: cmd
+        run: |
+          python -m pip install -r requirements.txt
+          python savefinder.py --gerar-embutido manifesto_embutido.json
+          python gerar_version_info.py
+          pyinstaller --noconfirm --onedir --windowed --noupx --name AcheMeuSave --version-file version_info.txt --collect-all customtkinter --hidden-import pystray._win32 --hidden-import yaml --hidden-import idiomas --add-data "manifesto_embutido.json;." savefinder_gui.pyw
+      - name: Empacotar
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart("v")
+          Compress-Archive -Path dist\AcheMeuSave -DestinationPath "AcheMeuSave-$v.zip"
+          git archive --format=zip --prefix=AcheMeuSave-fonte/ -o "AcheMeuSave-$v-fonte.zip" HEAD
+          Get-FileHash AcheMeuSave-*.zip -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Out-File SHA256SUMS.txt -Encoding ascii
+      - uses: actions/attest-build-provenance@v2
+        with: { subject-path: "AcheMeuSave-*.zip" }
+      - name: Rascunho da release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          files: |
+            AcheMeuSave-*.zip
+            SHA256SUMS.txt
