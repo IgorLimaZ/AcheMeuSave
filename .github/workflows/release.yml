@@ -21,7 +21,7 @@ jobs:
           python -m pip install -r requirements.txt
           python savefinder.py --gerar-embutido manifesto_embutido.json
           python gerar_version_info.py
-          pyinstaller --noconfirm --onedir --windowed --noupx --name AcheMeuSave --version-file version_info.txt --collect-all customtkinter --hidden-import pystray._win32 --hidden-import yaml --hidden-import idiomas --add-data "manifesto_embutido.json;." savefinder_gui.pyw
+          python -m PyInstaller --noconfirm --onedir --windowed --noupx --name AcheMeuSave --version-file version_info.txt --collect-all customtkinter --hidden-import pystray._win32 --hidden-import yaml --hidden-import idiomas --add-data "manifesto_embutido.json;." savefinder_gui.pyw
       - name: Empacotar
         shell: pwsh
         run: |

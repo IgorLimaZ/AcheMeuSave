@@ -40,7 +40,7 @@ if errorlevel 1 (
 
 echo [3/3] Compilando com o PyInstaller...
 python gerar_version_info.py
-pyinstaller --noconfirm --onedir --windowed --noupx --name AcheMeuSave ^
+python -m PyInstaller --noconfirm --onedir --windowed --noupx --name AcheMeuSave ^
   --version-file version_info.txt ^
   --collect-all customtkinter ^
   --hidden-import pystray._win32 --hidden-import yaml --hidden-import idiomas ^
