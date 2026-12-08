@@ -32,6 +32,10 @@ pip install -r requirements.txt
 python savefinder_gui.pyw
 ```
 
+## Guia completo
+
+Instalação, explicação de cada botão e opção, e o que o programa pode e não pode fazer: veja o [GUIA.md](GUIA.md) (Português, English e Español).
+
 ## O aviso do Windows
 
 Como o programa não tem certificado de assinatura de código (é pago), o Windows SmartScreen pode avisar "editor desconhecido" no primeiro uso. Veja em [SEGURANCA.md](SEGURANCA.md) como conferir que o download é o original e por que isso acontece.

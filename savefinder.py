@@ -66,7 +66,7 @@ SETTINGS_FILE = os.path.join(app_root(), "configuracoes.json")
 CUSTOM_FILE = os.path.join(app_root(), "jogos_personalizados.json")
 APP_NAME = "Ache meu Save"  # nome provisório; igual em todos os idiomas (não é traduzido)
 APP_SLUG = "AcheMeuSave"   # nome sem espaços: .exe, pasta de distribuição e entrada de inicialização do Windows
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.0.2"
 CHAVE_PUBLICA_UPDATE = "10cdec9a2433ef33fd5baf4455fc835c5bf42df6f27b454ed3b17fe8498fe769"  # chave pública Ed25519 (64 caracteres hex) que assina as releases; veja ferramentas_release.py
 GITHUB_REPO = "IgorLimaZ/AcheMeuSave"  # "usuario/repositorio" da página do projeto no GitHub; vazio = atualização do programa desligada
 EMBEDDED_NAME = "manifesto_embutido.json"  # manifesto que vai junto com o programa (somente leitura)
@@ -2422,7 +2422,8 @@ def check_update():
         res["erro"] = T('sem conexão ou GitHub indisponível ({0})', e)
         return res
     tag = str(data.get("tag_name") or "")
-    res.update(versao=tag.lstrip("vV"), notas=(data.get("body") or "").strip()[:1500], pagina=data.get("html_url") or "")
+    _mv = re.search(r"\d+(?:\.\d+)+", tag)
+    res.update(versao=_mv.group(0) if _mv else tag.lstrip("vV"), notas=(data.get("body") or "").strip()[:1500], pagina=data.get("html_url") or "")
     if _version_tuple(tag) <= _version_tuple(APP_VERSION):
         res["estado"] = "em_dia"
         return res
@@ -2578,7 +2579,8 @@ def montar_script_atualizacao(raiz_nova, pid=None):
     L = ["@echo off", "chcp 65001 >nul", f'set "LOG={_bat_q(UPDATE_DIR / "atualizacao.log")}"',
          'echo [%date% %time%] iniciando a atualizacao > "%LOG%"',
          "set /a N=0", ":espera",
-         f'tasklist /FI "PID eq {pid}" 2>nul | find "{pid}" >nul',
+         f'tasklist /FI "PID eq {pid}" /FO CSV /NH > "{_bat_q(UPDATE_DIR / "pid.txt")}" 2>nul',
+         f'find ",""{pid}"","  "{_bat_q(UPDATE_DIR / "pid.txt")}" >nul 2>nul',
          "if errorlevel 1 goto pronto", "set /a N+=1", "if %N% GEQ 90 goto falhou_espera",
          "timeout /t 1 /nobreak >nul", "goto espera", ":pronto", "timeout /t 1 /nobreak >nul"]
     if frozen:
@@ -2617,8 +2619,8 @@ def aplicar_update(raiz_nova):
     UPDATE_DIR.mkdir(parents=True, exist_ok=True)
     bat = UPDATE_DIR / "atualizar.bat"
     bat.write_text(montar_script_atualizacao(raiz_nova), encoding="utf-8", newline="")
-    DETACHED = 0x00000008
-    subprocess.Popen(["cmd.exe", "/c", str(bat)], creationflags=NO_WINDOW | DETACHED | 0x00000200,
+    # CREATE_NO_WINDOW + novo grupo de processos. NÃO usar DETACHED_PROCESS: sem console, cada tasklist/find do .bat abre uma janela preta.
+    subprocess.Popen(["cmd.exe", "/c", str(bat)], creationflags=NO_WINDOW | 0x00000200,
                      close_fds=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     log_info(f"atualização iniciada a partir de {raiz_nova}")
 
