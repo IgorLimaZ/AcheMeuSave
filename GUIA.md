@@ -155,7 +155,9 @@ Serve para **encontrar** saves e **copiá-los**.
 - **Cancelar:** interrompe a busca em andamento. A barra verde mostra o progresso.
 
 ### Tabela de resultados
-Colunas: **Jogo**, **AppID**, **Origem** (de onde veio o resultado), **Modificado**, **Tamanho** e **Caminho**.
+Colunas: **Jogo**, **AppID**, **Loja**, **Origem** (de onde veio o resultado), **Modificado**, **Tamanho** e **Caminho**.
+
+**Loja** mostra a loja ou o launcher a que o save pertence (Steam, Epic Games, GOG, Xbox / Microsoft Store, Ubisoft Connect, EA, Battle.net, Amazon Games, itch.io ou Heroic). O programa só afirma a loja quando há **prova**: o caminho mostra a loja, a pasta do save contém o ID de uma conta Steam deste PC ou o arquivo `steam_autocloud.vdf`, ou a própria Steam registrou o jogo neste PC (instalação, pasta `userdata` ou "última vez jogado"). Se não houver prova da Steam, aparece **Emulador**: save em pastas típicas de emuladores (GSE Saves, Goldberg, CODEX, OnlineFix etc.), ID Steam que não é de nenhuma conta deste PC, ou jogo com AppID da Steam que a Steam daqui nunca registrou. **—** significa que não há prova de nenhuma loja; o programa prefere não chutar.
 Legenda de cores: **● Confirmado (manifesto/personalizado)** vem da lista conhecida ou do que você cadastrou. **● Palpite (varredura)** é uma suposição do programa; confira antes de confiar.
 
 ### Botões de ação (embaixo da tabela)
@@ -490,7 +492,9 @@ Used to **find** saves and **copy** them.
 - **Cancel:** stops the search in progress. The green bar shows the progress.
 
 ### Results table
-Columns: **Game**, **AppID**, **Source** (where the result came from), **Modified**, **Size** and **Path**.
+Columns: **Game**, **AppID**, **Store**, **Source** (where the result came from), **Modified**, **Size** and **Path**.
+
+**Store** shows the store or launcher the save belongs to (Steam, Epic Games, GOG, Xbox / Microsoft Store, Ubisoft Connect, EA, Battle.net, Amazon Games, itch.io or Heroic). The program only states the store when there is **proof**: the path shows the store, the save folder contains the ID of a Steam account on this PC or a `steam_autocloud.vdf` file, or Steam itself registered the game on this PC (install, `userdata` folder or "last played"). Without proof from Steam, **Emulator** appears: save in typical emulator folders (GSE Saves, Goldberg, CODEX, OnlineFix, etc.), a Steam ID that belongs to no account on this PC, or a game with a Steam AppID that this PC's Steam never registered. **—** means there is no proof of any store; the program prefers not to guess.
 Colour legend: **● Confirmed (manifest/custom)** comes from the known list or from what you registered. **● Guess (scan)** is a guess made by the program; check it before trusting it.
 
 ### Action buttons (under the table)
@@ -825,7 +829,9 @@ Sirve para **encontrar** partidas y **copiarlas**.
 - **Cancelar:** interrumpe la búsqueda en curso. La barra verde muestra el progreso.
 
 ### Tabla de resultados
-Columnas: **Juego**, **AppID**, **Origen** (de dónde vino el resultado), **Modificado**, **Tamaño** y **Ruta**.
+Columnas: **Juego**, **AppID**, **Tienda**, **Origen** (de dónde vino el resultado), **Modificado**, **Tamaño** y **Ruta**.
+
+**Tienda** muestra la tienda o el launcher a la que pertenece la partida (Steam, Epic Games, GOG, Xbox / Microsoft Store, Ubisoft Connect, EA, Battle.net, Amazon Games, itch.io o Heroic). El programa solo afirma la tienda cuando hay **prueba**: la ruta muestra la tienda, la carpeta de la partida contiene el ID de una cuenta de Steam de este PC o el archivo `steam_autocloud.vdf`, o la propia Steam registró el juego en este PC (instalación, carpeta `userdata` o "última vez jugado"). Sin prueba de Steam aparece **Emulador**: partida en carpetas típicas de emuladores (GSE Saves, Goldberg, CODEX, OnlineFix, etc.), un ID de Steam que no es de ninguna cuenta de este PC, o un juego con AppID de Steam que la Steam de aquí nunca registró. **—** significa que no hay prueba de ninguna tienda; el programa prefiere no adivinar.
 Leyenda de colores: **● Confirmado (manifiesto/personalizado)** viene de la lista conocida o de lo que registraste. **● Suposición (escaneo)** es una conjetura del programa; compruébala antes de fiarte.
 
 ### Botones de acción (debajo de la tabla)

@@ -333,11 +333,11 @@ class App(ctk.CTk):
                         font=("Segoe UI", 11, "bold"), padding=(8, 7))
         style.map("Saves.Treeview.Heading", background=[("active", "#243049")])
 
-        cols = ("jogo", "appid", "origem", "modificado", "tamanho", "caminho")
+        cols = ("jogo", "appid", "loja", "origem", "modificado", "tamanho", "caminho")
         self.tree = ttk.Treeview(tbl, columns=cols, show="headings", selectmode="extended", style="Saves.Treeview")
-        self.headers = {"jogo": T("Jogo"), "appid": "AppID", "origem": T("Origem"),
+        self.headers = {"jogo": T("Jogo"), "appid": "AppID", "loja": T("Loja"), "origem": T("Origem"),
                         "modificado": T("Modificado"), "tamanho": T("Tamanho"), "caminho": T("Caminho")}
-        widths = {"jogo": 190, "appid": 75, "origem": 100, "modificado": 145, "tamanho": 85, "caminho": 420}
+        widths = {"jogo": 180, "appid": 70, "loja": 125, "origem": 95, "modificado": 140, "tamanho": 80, "caminho": 380}
         for c in cols:
             self.tree.heading(c, text=self.headers[c], anchor="w", command=lambda c=c: self._sort_by(c))
             self.tree.column(c, width=widths[c], anchor="w", stretch=(c == "caminho"))
@@ -830,9 +830,12 @@ class App(ctk.CTk):
                     for r in val:  # r = (jogo, appid, caminho, origem, data, tamanho, aproximado)
                         eh_reg = savefinder.is_reg(r[2])
                         appid_txt = "—" if r[1] in (None, "") else str(r[1])  # jogos fora da Steam não têm AppID
+                        loja = savefinder.loja_do_caminho(str(r[2]), self.var_pasta.get().strip(),
+                                                          "" if r[1] in (None, "") else str(r[1]), str(r[0])) or "—"
+                        loja = T(loja)
                         iid = self.tree.insert(
                             "", "end",
-                            values=[str(r[0]), appid_txt, T(str(r[3])), savefinder.fmt_mtime(r[4]),
+                            values=[str(r[0]), appid_txt, loja, T(str(r[3])), savefinder.fmt_mtime(r[4]),
                                     "—" if eh_reg else savefinder.fmt_size(r[5], r[6]), str(r[2])],
                             tags=() if r[3] in ("Manifesto", "Personalizado") else ("palpite",),
                         )

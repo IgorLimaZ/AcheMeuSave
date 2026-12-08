@@ -66,7 +66,7 @@ SETTINGS_FILE = os.path.join(app_root(), "configuracoes.json")
 CUSTOM_FILE = os.path.join(app_root(), "jogos_personalizados.json")
 APP_NAME = "Ache meu Save"  # nome provisório; igual em todos os idiomas (não é traduzido)
 APP_SLUG = "AcheMeuSave"   # nome sem espaços: .exe, pasta de distribuição e entrada de inicialização do Windows
-APP_VERSION = "1.0.3"
+APP_VERSION = "1.0.4"
 CHAVE_PUBLICA_UPDATE = "10cdec9a2433ef33fd5baf4455fc835c5bf42df6f27b454ed3b17fe8498fe769"  # chave pública Ed25519 (64 caracteres hex) que assina as releases; veja ferramentas_release.py
 GITHUB_REPO = "IgorLimaZ/AcheMeuSave"  # "usuario/repositorio" da página do projeto no GitHub; vazio = atualização do programa desligada
 EMBEDDED_NAME = "manifesto_embutido.json"  # manifesto que vai junto com o programa (somente leitura)
@@ -364,6 +364,195 @@ def _epic_installs():
         except Exception:
             pass
     return out
+
+
+# --------------------------------------------------------------------------- #
+# Loja / launcher de um caminho (coluna "Loja")
+# --------------------------------------------------------------------------- #
+# (trecho do caminho em minúsculas, loja). A primeira regra que casar vale. Só vale o que o caminho PROVA:
+# um save em Documentos\\Meus Jogos\\X pode ser de qualquer loja, então fica sem loja ("").
+# Pastas de EMULADORES de Steam/crack: não são loja. Valem antes de qualquer outra regra.
+_EMULADORES = ("\\gse saves\\", "\\goldberg steamemu saves\\", "\\goldberg\\", "\\smartsteamemu\\", "\\ali213\\",
+               "\\public\\documents\\steam\\", "\\documents\\onlinefix\\", "\\appdata\\roaming\\empress\\")
+LOJA_EMULADOR = "Emulador"
+LOJA_ID_DE_FORA = LOJA_EMULADOR
+LOJA_SEM_REGISTRO = LOJA_EMULADOR
+_REGRAS_LOJA = (
+    ("\\steamapps\\", "Steam"), ("\\steam\\userdata\\", "Steam"), ("\\valve\\steam", "Steam"),
+    ("\\epic games\\", "Epic Games"), ("\\epicgameslauncher\\", "Epic Games"),
+    ("\\gog.com\\", "GOG"), ("\\gog games\\", "GOG"), ("\\gog galaxy\\", "GOG"),
+    ("\\xboxgames\\", "Xbox / Microsoft Store"), ("_8wekyb3d8bbwe", "Xbox / Microsoft Store"),
+    ("\\systemappdata\\wgs", "Xbox / Microsoft Store"),
+    ("\\ubisoft game launcher\\", "Ubisoft Connect"), ("\\ubisoft\\", "Ubisoft Connect"),
+    ("\\ea games\\", "EA"), ("\\origin games\\", "EA"), ("\\electronic arts\\", "EA"), ("\\ea desktop\\", "EA"),
+    ("\\battle.net\\", "Battle.net"),
+    ("\\amazon games\\", "Amazon Games"),
+    ("\\itch\\apps\\", "itch.io"),
+    ("\\heroic\\", "Heroic"),
+)
+_CACHE_LOJA = {}
+_RE_STEAMID64 = re.compile(r"(?<!\d)7656119\d{10}(?!\d)")
+
+
+def _cache_loja(chave, calcular):
+    """Guarda por 60 s o que custa ler do disco (manifestos da Steam/Epic, contas), para a tabela não ficar lenta."""
+    t, val = _CACHE_LOJA.get(chave, (0.0, None))
+    if val is None or time.time() - t > 60:
+        try:
+            val = calcular()
+        except Exception:  # noqa: BLE001
+            val = val if val is not None else set()
+        _CACHE_LOJA[chave] = (time.time(), val)
+    return val
+
+
+def _norm_loja(p):
+    return os.path.normpath(str(p).replace("/", "\\")).lower().replace("/", "\\")
+
+
+def _pastas_epic():
+    """Pastas de jogos instalados pela Epic (lê os manifestos do launcher)."""
+    return _cache_loja("epic_dirs", lambda: {_norm_loja(p) for _, p in _epic_installs()})
+
+
+def _nomes_epic():
+    return _cache_loja("epic_nomes", lambda: {_norm(n) for n, _ in _epic_installs()} - {""})
+
+
+def _apps_jogados_vdf(txt):
+    """AppIDs com "LastPlayed" > 0 dentro do bloco "apps" de um localconfig.vdf (lê blocos { } aninhados)."""
+    ids, pilha, chave = set(), [], None
+    for linha in txt.splitlines():
+        t = linha.strip()
+        if t == "{":
+            pilha.append((chave or "").lower())
+            chave = None
+        elif t == "}":
+            if pilha:
+                pilha.pop()
+            chave = None
+        else:
+            m = re.match(r'^"([^"]*)"\s*(?:"([^"]*)")?\s*$', t)
+            if not m:
+                continue
+            if m.group(2) is None:
+                chave = m.group(1)
+            elif m.group(1).lower() == "lastplayed" and m.group(2).isdigit() and int(m.group(2)) > 0:
+                if len(pilha) >= 2 and pilha[-2] == "apps" and pilha[-1].isdigit():
+                    ids.add(pilha[-1])
+    return ids
+
+
+def _steam_appids_conhecidos():
+    """
+    AppIDs que a Steam deste PC conhece de verdade: jogos instalados (appmanifest_<id>.acf), pastas
+    userdata\\<conta>\\<appid> (a Steam as cria quando o jogo roda por ela) e jogos com "LastPlayed" no
+    localconfig.vdf de alguma conta.
+    """
+    def ler():
+        ids = set()
+        for lib in steam_libraries(steam_roots()):
+            for f in glob.glob(os.path.join(lib, "steamapps", "appmanifest_*.acf")):
+                m = re.search(r"appmanifest_(\d+)\.acf$", f)
+                if m:
+                    ids.add(m.group(1))
+        for raiz in steam_roots():
+            ud = os.path.join(raiz, "userdata")
+            try:
+                contas = [d for d in os.listdir(ud) if d.isdigit() and d != "0"]
+            except OSError:
+                continue
+            for c in contas:
+                try:
+                    ids.update(d for d in os.listdir(os.path.join(ud, c)) if d.isdigit() and d not in ("0", "7", "760"))
+                except OSError:
+                    pass
+                try:
+                    with open(os.path.join(ud, c, "config", "localconfig.vdf"), encoding="utf-8", errors="ignore") as f:
+                        txt = f.read()
+                    ids.update(_apps_jogados_vdf(txt))
+                except OSError:
+                    pass
+        return ids
+    return _cache_loja("steam_appids", ler)
+
+
+def _steam_ids_conta():
+    """IDs das contas Steam deste PC, nas duas formas (32 bits, como em userdata\\<id>, e 64 bits)."""
+    def ler():
+        ids = set()
+        for c in contas_locais():
+            if c.get("loja") == "steam":
+                ids.update(x for x in (c.get("id"), c.get("id64")) if x)
+        return ids
+    return _cache_loja("steam_contas", ler)
+
+
+def _prova_steam_na_pasta(caminho, contas, limite=400):
+    """Dentro da pasta de save há prova de Steam? (steam_autocloud.vdf, ou uma pasta/arquivo com o ID de uma conta daqui)."""
+    if not caminho or str(caminho).upper().startswith("HKEY_") or not os.path.isdir(lp(caminho)):
+        return False
+    visto, fila = 0, [(lp(caminho), 0)]
+    while fila:
+        pasta, nivel = fila.pop(0)
+        try:
+            with os.scandir(pasta) as it:
+                for e in it:
+                    visto += 1
+                    if visto > limite:
+                        return False
+                    nome = e.name.lower()
+                    if nome == "steam_autocloud.vdf" or (contas and nome in contas):
+                        return True
+                    if nivel < 3 and e.is_dir(follow_symlinks=False):
+                        fila.append((e.path, nivel + 1))
+        except OSError:
+            pass
+    return False
+
+
+def loja_do_caminho(caminho, pasta_jogo="", appid="", nome=""):
+    """
+    Loja/launcher de um save ("Steam", "Epic Games", "GOG", ...) ou "" quando não há prova. Só afirma com prova:
+    (1) pasta de emulador conhecida -> "Emulador (não oficial)"; (2) o caminho mostra a loja (steamapps,
+    Steam\\userdata, Ubisoft Game Launcher...); (3) o caminho traz o ID de uma conta Steam DESTE PC;
+    (4) dentro da pasta do save há steam_autocloud.vdf ou o ID de uma conta daqui; (5) a Steam deste PC conhece o
+    AppID (instalado, userdata ou LastPlayed); (6) o jogo está instalado na Epic.
+    Um ID Steam (7656119...) que não é de nenhuma conta daqui, sem outra prova, vira "ID Steam de fora"
+    (típico de emulador). Jogo com AppID da Steam que a Steam deste PC nunca registrou: "Sem registro na Steam". "Documentos\\Meus Jogos" sozinho não prova nada.
+    """
+    contas = _steam_ids_conta()
+    de_fora = False
+    for p in (caminho, pasta_jogo):
+        if not p:
+            continue
+        n = _norm_loja(p)
+        low = "\\" + n.strip("\\") + "\\"
+        if any(t in low for t in _EMULADORES):
+            return LOJA_EMULADOR
+        for trecho, loja in _REGRAS_LOJA:
+            if trecho in low:
+                return loja
+        if not str(p).upper().startswith("HKEY_") and any(n == d or n.startswith(d + "\\") for d in _pastas_epic() if d):
+            return "Epic Games"
+        segs = set(low.strip("\\").split("\\"))
+        if contas and segs & contas:
+            return "Steam"
+        if _RE_STEAMID64.search(low):
+            de_fora = True
+    if _prova_steam_na_pasta(caminho, contas):
+        return "Steam"
+    a = str(appid or "").strip()
+    if a.isdigit() and a in _steam_appids_conhecidos():
+        return "Steam"
+    if nome and _norm(nome) in _nomes_epic():
+        return "Epic Games"
+    if de_fora:
+        return LOJA_ID_DE_FORA
+    # Jogo da Steam (tem AppID), a Steam existe neste PC e não tem NENHUM registro dele: fato útil, não um palpite de loja.
+    if a.isdigit() and contas and steam_roots():
+        return LOJA_SEM_REGISTRO
+    return ""
 
 
 def store_context():
