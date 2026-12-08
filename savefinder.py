@@ -66,7 +66,7 @@ SETTINGS_FILE = os.path.join(app_root(), "configuracoes.json")
 CUSTOM_FILE = os.path.join(app_root(), "jogos_personalizados.json")
 APP_NAME = "Ache meu Save"  # nome provisório; igual em todos os idiomas (não é traduzido)
 APP_SLUG = "AcheMeuSave"   # nome sem espaços: .exe, pasta de distribuição e entrada de inicialização do Windows
-APP_VERSION = "1.0.2"
+APP_VERSION = "1.0.3"
 CHAVE_PUBLICA_UPDATE = "10cdec9a2433ef33fd5baf4455fc835c5bf42df6f27b454ed3b17fe8498fe769"  # chave pública Ed25519 (64 caracteres hex) que assina as releases; veja ferramentas_release.py
 GITHUB_REPO = "IgorLimaZ/AcheMeuSave"  # "usuario/repositorio" da página do projeto no GitHub; vazio = atualização do programa desligada
 EMBEDDED_NAME = "manifesto_embutido.json"  # manifesto que vai junto com o programa (somente leitura)
