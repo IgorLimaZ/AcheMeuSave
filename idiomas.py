@@ -546,6 +546,10 @@ EN = {
     "Não consegui exportar: {0}": "Could not export: {0}",
     "Não consegui ler o arquivo: {0}": "Could not read the file: {0}",
     " {0} com o save mais novo que o último backup (⚠).": " {0} with a save newer than the last backup (⚠).",
+    "{0} caminhos": "{0} paths",
+    " {0} jogo(s) com mais de um caminho agrupado(s): clique na setinha para ver cada um.": " {0} game(s) with more than one path grouped: click the small arrow to see each one.",
+    "{0} caminho(s) marcado(s) para o backup.": "{0} path(s) checked for the backup.",
+    "Nenhum caminho marcado.": "No path checked.",
 }
 
 ES = {
@@ -1038,6 +1042,10 @@ ES = {
     "Não consegui exportar: {0}": "No se pudo exportar: {0}",
     "Não consegui ler o arquivo: {0}": "No se pudo leer el archivo: {0}",
     " {0} com o save mais novo que o último backup (⚠).": " {0} con la partida más nueva que el último backup (⚠).",
+    "{0} caminhos": "{0} rutas",
+    " {0} jogo(s) com mais de um caminho agrupado(s): clique na setinha para ver cada um.": " {0} juego(s) con más de una ruta agrupado(s): haz clic en la flechita para ver cada una.",
+    "{0} caminho(s) marcado(s) para o backup.": "{0} ruta(s) marcada(s) para el backup.",
+    "Nenhum caminho marcado.": "Ninguna ruta marcada.",
 }
 
 TABELAS = {"en": EN, "es": ES}

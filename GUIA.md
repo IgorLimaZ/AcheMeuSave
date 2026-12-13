@@ -161,6 +161,10 @@ Colunas: **Jogo**, **AppID**, **Loja**, **Origem** (de onde veio o resultado), *
 
 **Último backup** mostra a data do backup mais recente daquele caminho, ou **Nunca**. Com **⚠** na frente, o save foi modificado depois desse backup: vale fazer um novo. A barra de status também diz quantos estão assim.
 
+**Jogos com vários caminhos** aparecem agrupados numa linha só, com o total de caminhos, o tamanho somado e a data mais recente. Clique na setinha à esquerda (ou dê dois cliques na linha) para ver cada caminho: eles aparecem logo abaixo, com o nome do jogo um pouco mais para a direita.
+
+**Caixinhas de marcar:** cada linha tem uma caixinha à esquerda do nome. O que estiver marcado é exatamente o que vai no backup. Marcar a caixinha do jogo marca os caminhos confirmados dele (os palpites da varredura você marca um a um); se a caixinha do jogo aparecer com um traço, só parte dos caminhos está marcada. Sem nada marcado, **Fazer backup** usa a linha selecionada, como antes: todos os caminhos confirmados do jogo. **Copiar caminho** na linha do jogo copia todos os caminhos.
+
 Legenda de cores: **● Confirmado (manifesto/personalizado)** vem da lista conhecida ou do que você cadastrou. **● Palpite (varredura)** é uma suposição do programa; confira antes de confiar.
 
 ### Botões de ação (embaixo da tabela)
@@ -503,6 +507,10 @@ Columns: **Game**, **AppID**, **Store**, **Source** (where the result came from)
 
 **Last backup** shows the date of the most recent backup of that path, or **Never**. With **⚠** in front, the save was modified after that backup: it is worth making a new one. The status bar also says how many are like that.
 
+**Games with several paths** are grouped into a single row, with the number of paths, the total size and the most recent date. Click the small arrow on the left (or double-click the row) to see each path: they appear right below, with the game name slightly indented.
+
+**Checkboxes:** each row has a checkbox to the left of the name. Whatever is checked is exactly what goes into the backup. Checking the game box checks its confirmed paths (you check scan guesses one by one); if the game box shows a dash, only some paths are checked. With nothing checked, **Make backup** uses the selected row, as before: all the confirmed paths of the game. **Copy path** on the game row copies all the paths.
+
 Colour legend: **● Confirmed (manifest/custom)** comes from the known list or from what you registered. **● Guess (scan)** is a guess made by the program; check it before trusting it.
 
 ### Action buttons (under the table)
@@ -844,6 +852,10 @@ Columnas: **Juego**, **AppID**, **Tienda**, **Origen** (de dónde vino el result
 **Tienda** muestra la tienda o el launcher a la que pertenece la partida (Steam, Epic Games, GOG, Xbox / Microsoft Store, Ubisoft Connect, EA, Battle.net, Amazon Games, itch.io o Heroic). El programa solo afirma la tienda cuando hay **prueba**: la ruta muestra la tienda, la carpeta de la partida contiene el ID de una cuenta de Steam de este PC o el archivo `steam_autocloud.vdf`, o la propia Steam registró el juego en este PC (instalación, carpeta `userdata` o "última vez jugado"). Sin prueba de Steam aparece **Emulador**: partida en carpetas típicas de emuladores (GSE Saves, Goldberg, CODEX, OnlineFix, etc.), un ID de Steam que no es de ninguna cuenta de este PC, o un juego con AppID de Steam que la Steam de aquí nunca registró. **—** significa que no hay prueba de ninguna tienda; el programa prefiere no adivinar.
 
 **Último backup** muestra la fecha del backup más reciente de esa ruta, o **Nunca**. Con **⚠** delante, la partida se modificó después de ese backup: conviene hacer uno nuevo. La barra de estado también dice cuántos están así.
+
+**Los juegos con varias rutas** aparecen agrupados en una sola fila, con el número de rutas, el tamaño total y la fecha más reciente. Haz clic en la flechita de la izquierda (o doble clic en la fila) para ver cada ruta: aparecen justo debajo, con el nombre del juego un poco más a la derecha.
+
+**Casillas:** cada fila tiene una casilla a la izquierda del nombre. Lo que esté marcado es exactamente lo que entra en el backup. Marcar la casilla del juego marca sus rutas confirmadas (las suposiciones del escaneo las marcas una por una); si la casilla del juego muestra un guion, solo parte de las rutas está marcada. Sin nada marcado, **Hacer backup** usa la fila seleccionada, como antes: todas las rutas confirmadas del juego. **Copiar ruta** en la fila del juego copia todas las rutas.
 
 Leyenda de colores: **● Confirmado (manifiesto/personalizado)** viene de la lista conocida o de lo que registraste. **● Suposición (escaneo)** es una conjetura del programa; compruébala antes de fiarte.
 

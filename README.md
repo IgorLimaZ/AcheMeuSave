@@ -11,6 +11,7 @@ Encontra, faz backup e restaura os **saves dos seus jogos** no Windows.
 - **Vigia jogos**: faz o backup automático quando o jogo fecha, ou periodicamente enquanto ele está aberto.
 - **Jogos personalizados**: cadastre pastas, arquivos ou chaves do registro que não estejam na lista, e exporte ou importe esse cadastro para usar em outro PC.
 - **Mostra a loja** de cada save (Steam, Epic, GOG, Xbox...) e avisa quando o save mudou depois do último backup.
+- **Agrupa os jogos com vários caminhos** numa linha só, com caixinhas para escolher exatamente o que vai no backup.
 - Pode ficar na **bandeja do Windows** e iniciar junto com o Windows.
 - **Idiomas:** português (Brasil), English e Español.
 - **Funciona sem internet:** o programa traz uma cópia do manifesto embutida.

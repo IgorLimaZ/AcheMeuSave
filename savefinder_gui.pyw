@@ -142,6 +142,7 @@ class App(ctk.CTk):
         self.sort_desc = {}       # coluna -> última ordenação (True = decrescente)
         self.row_size = {}        # id da linha da tabela -> tamanho em bytes
         self.row_backup = {}      # id da linha da tabela -> data (timestamp) do último backup desse caminho (0 = nunca)
+        self.grupos = {}          # id da linha-mãe (jogo com vários caminhos) -> ids das linhas de cada caminho
         self.cancel_event = threading.Event()
         self.backup_busy = False
         self.cfg = savefinder.load_settings()
@@ -327,20 +328,26 @@ class App(ctk.CTk):
         style.theme_use("clam")
         style.layout("Saves.Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
         style.configure("Saves.Treeview", background=PANEL, fieldbackground=PANEL, foreground=TEXT,
-                        borderwidth=0, rowheight=28, font=("Segoe UI", 11))
+                        borderwidth=0, rowheight=28, font=("Segoe UI", 11), indent=26)
         style.map("Saves.Treeview", background=[("selected", SELECT)], foreground=[("selected", "#ffffff")])
         style.configure("Saves.Treeview.Heading", background=HEADER_BG, foreground=TEXT, relief="flat",
                         borderwidth=1, bordercolor=TABLE_BORDER, lightcolor=HEADER_BG, darkcolor=HEADER_BG,
                         font=("Segoe UI", 11, "bold"), padding=(8, 7))
         style.map("Saves.Treeview.Heading", background=[("active", "#243049")])
 
-        cols = ("jogo", "appid", "loja", "origem", "modificado", "backup", "tamanho", "caminho")
-        self.tree = ttk.Treeview(tbl, columns=cols, show="headings", selectmode="extended", style="Saves.Treeview")
+        cols = ("appid", "loja", "origem", "modificado", "backup", "tamanho", "caminho")
+        # A coluna #0 ("Jogo") mostra a setinha dos blocos, a caixinha de marcar e o nome; os caminhos de um bloco
+        # aparecem abaixo dele com recuo (indent).
+        self.tree = ttk.Treeview(tbl, columns=cols, show="tree headings", selectmode="extended", style="Saves.Treeview")
+        self._img_chk = self._imagens_caixinha()
+        self.marcados = set()     # linhas de caminho marcadas na caixinha (vão no backup)
         self.headers = {"jogo": T("Jogo"), "appid": "AppID", "loja": T("Loja"), "origem": T("Origem"),
                         "modificado": T("Modificado"), "backup": T("Último backup"), "tamanho": T("Tamanho"),
                         "caminho": T("Caminho")}
-        widths = {"jogo": 180, "appid": 70, "loja": 115, "origem": 90, "modificado": 135, "backup": 145, "tamanho": 95,
+        widths = {"jogo": 260, "appid": 70, "loja": 115, "origem": 90, "modificado": 160, "backup": 145, "tamanho": 95,
                   "caminho": 380}
+        self.tree.heading("#0", text=self.headers["jogo"], anchor="w", command=lambda: self._sort_by("jogo"))
+        self.tree.column("#0", width=widths["jogo"], minwidth=120, anchor="w", stretch=False)
         for c in cols:
             self.tree.heading(c, text=self.headers[c], anchor="w", command=lambda c=c: self._sort_by(c))
             self.tree.column(c, width=widths[c], anchor="w", stretch=(c == "caminho"))
@@ -351,7 +358,8 @@ class App(ctk.CTk):
         hsb = ctk.CTkScrollbar(tbl, orientation="horizontal", command=self.tree.xview, **sb)
         hsb.grid(row=1, column=0, sticky="ew", padx=4)
         self.tree.configure(yscrollcommand=vsb.set, xscrollcommand=hsb.set)
-        self.tree.bind("<Double-Button-1>", lambda e: self._open())
+        self.tree.bind("<Double-Button-1>", self._on_double)
+        self.tree.bind("<Button-1>", self._on_click, add="+")
         self.tree.bind("<Control-a>", self._select_all)
         self.tree.tag_configure("palpite", foreground="#e0b050")  # resultado não confirmado pelo manifesto
 
@@ -531,6 +539,8 @@ class App(ctk.CTk):
             self.row_origin.clear()
             self.row_size.clear()
             self.row_backup.clear()
+            self.grupos.clear()
+            self.marcados.clear()
             self.sort_desc.clear()
             self._mark_sorted(None)
         self.busy = True
@@ -729,7 +739,7 @@ class App(ctk.CTk):
         """Mostra a seta ▲/▼ no cabeçalho da coluna ordenada."""
         for c, title in self.headers.items():
             arrow = (" ▼" if desc else " ▲") if c == col else ""
-            self.tree.heading(c, text=title + arrow)
+            self.tree.heading("#0" if c == "jogo" else c, text=title + arrow)
 
     def _atualizar_coluna_backup(self):
         """Preenche "Último backup" de cada linha; marca com ⚠ quando o save mudou depois dele. Retorna quantas têm ⚠."""
@@ -738,24 +748,169 @@ class App(ctk.CTk):
         except Exception:  # noqa: BLE001  (a coluna é só informativa)
             savefinder.log_error("não consegui ler os backups para a coluna Último backup", exc=True)
             return 0
-        velhos = 0
-        for iid in self.tree.get_children():
+        velhos, estado = 0, {}
+        for iid in self._folhas():
             u = savefinder.ultimo_backup(self.row_paths.get(iid, ""), indice)
-            if not u:
-                texto, ts = T("Nunca"), 0
-            else:
-                texto, ts = u[1][:16], u[0]
-                if savefinder.backup_desatualizado(self.row_mtime.get(iid, 0), u):
-                    texto, velhos = "⚠ " + texto, velhos + 1
-            self.row_backup[iid] = ts
-            self.tree.set(iid, "backup", texto)
+            velho = bool(u) and savefinder.backup_desatualizado(self.row_mtime.get(iid, 0), u)
+            estado[iid] = (u, velho)
+            velhos += velho
+            self.row_backup[iid] = u[0] if u else 0
+            self.tree.set(iid, "backup", self._texto_backup(u, velho))
+        for pai, filhos in self.grupos.items():  # linha-mãe: backup mais recente do jogo; ⚠ se algum caminho mudou depois
+            feitos = [estado[f][0] for f in filhos if f in estado and estado[f][0]]
+            u = max(feitos) if feitos else None
+            self.row_backup[pai] = u[0] if u else 0
+            self.tree.set(pai, "backup", self._texto_backup(u, any(estado.get(f, (0, False))[1] for f in filhos)))
         return velhos
+
+    @staticmethod
+    def _texto_backup(u, velho):
+        if not u:
+            return T("Nunca")
+        return ("⚠ " if velho else "") + u[1][:16]
+
+    # --------------------------------------------- resultados agrupados por jogo
+    def _preencher_resultados(self, val):
+        """Uma linha por caminho; jogos com vários caminhos viram um bloco (linha-mãe recolhida + uma linha por caminho)."""
+        confirmado = ("Manifesto", "Personalizado")
+        pasta = self.var_pasta.get().strip()
+        blocos = {}
+        for r in val:  # r = (jogo, appid, caminho, origem, data, tamanho, aproximado)
+            appid_txt = "—" if r[1] in (None, "") else str(r[1])  # jogos fora da Steam não têm AppID
+            blocos.setdefault((str(r[0]), appid_txt), []).append(r)
+        for (jogo, appid_txt), rs in blocos.items():
+            pai = ""
+            if len(rs) > 1:
+                confirmadas = [r for r in rs if r[3] in confirmado]
+                base = confirmadas or rs
+                lojas = [self._loja(r, pasta) for r in base]
+                loja = next((x for x in lojas if x != "—"), "—")
+                mt = max((r[4] or 0) for r in rs)
+                tam = sum((r[5] or 0) for r in rs if not savefinder.is_reg(r[2]))
+                aprox = any(r[6] for r in rs if not savefinder.is_reg(r[2]))
+                pai = self.tree.insert(
+                    "", "end", open=False, text=jogo, image=self._img_chk[0],
+                    values=[appid_txt, loja, T(str(base[0][3])), savefinder.fmt_mtime(mt), "",
+                            savefinder.fmt_size(tam, aprox), T('{0} caminhos', len(rs))],
+                    tags=() if confirmadas else ("palpite",))
+                self.grupos[pai] = []
+                self.row_info[pai] = (jogo, appid_txt)
+                self.row_mtime[pai] = mt
+                self.row_size[pai] = tam
+                self.row_origin[pai] = str(base[0][3])
+            for r in rs:
+                eh_reg = savefinder.is_reg(r[2])
+                iid = self.tree.insert(
+                    pai, "end", text=jogo, image=self._img_chk[0],
+                    values=["" if pai else appid_txt, self._loja(r, pasta), T(str(r[3])),
+                            savefinder.fmt_mtime(r[4]), "", "—" if eh_reg else savefinder.fmt_size(r[5], r[6]), str(r[2])],
+                    tags=() if r[3] in confirmado else ("palpite",),
+                )
+                self.row_paths[iid] = str(r[2])
+                self.row_info[iid] = (jogo, appid_txt)
+                self.row_mtime[iid] = r[4] or 0
+                self.row_origin[iid] = str(r[3])
+                self.row_size[iid] = r[5] or 0
+                if pai:
+                    self.grupos[pai].append(iid)
+
+    @staticmethod
+    def _loja(r, pasta):
+        loja = savefinder.loja_do_caminho(str(r[2]), pasta, "" if r[1] in (None, "") else str(r[1]), str(r[0])) or "—"
+        return T(loja)
+
+    def _folhas(self):
+        """Todas as linhas de caminho (sem as linhas-mãe), na ordem em que aparecem."""
+        out = []
+        for i in self.tree.get_children():
+            out += list(self.tree.get_children(i)) if i in self.grupos else [i]
+        return out
+
+    def _sel_folhas(self, todo_o_bloco=False):
+        """
+        Seleção em linhas de caminho. Linha-mãe selecionada = os caminhos confirmados do jogo (os palpites só entram
+        se forem selecionados um a um), ou todos se o jogo só tiver palpites. todo_o_bloco=True: todos os caminhos.
+        """
+        sel = set()
+        for i in self.tree.selection():
+            if i in self.grupos:
+                filhos = self.grupos[i]
+                conf = [f for f in filhos if self.row_origin.get(f) in ("Manifesto", "Personalizado")]
+                sel.update(filhos if todo_o_bloco or not conf else conf)
+            else:
+                sel.add(i)
+        return [i for i in self._folhas() if i in sel]
+
+    # ------------------------------------------------- caixinhas de marcar
+    @staticmethod
+    def _imagens_caixinha():
+        """Desmarcada, marcada e parcial (18x18), desenhadas com tk.PhotoImage (não precisa do Pillow)."""
+        n, azul, branco = 18, FOCUS, "#ffffff"
+        imgs = []
+        for estado in range(3):
+            im = tk.PhotoImage(width=n, height=n)
+            if estado == 0:
+                for r in ((2, 2, 16, 4), (2, 14, 16, 16), (2, 2, 4, 16), (14, 2, 16, 16)):
+                    im.put(CHECK_BORDER, to=r)
+            else:
+                im.put(azul, to=(2, 2, 16, 16))
+                if estado == 1:  # ✓
+                    for x, y in ((5, 9), (6, 10), (7, 11), (8, 10), (9, 9), (10, 8), (11, 7), (12, 6)):
+                        im.put(branco, to=(x, y, x + 2, y + 2))
+                else:  # —
+                    im.put(branco, to=(5, 8, 13, 10))
+            imgs.append(im)
+        return imgs
+
+    def _estado_bloco(self, pai):
+        filhos = self.grupos.get(pai, [])
+        n = sum(f in self.marcados for f in filhos)
+        return 0 if n == 0 else (1 if n == len(filhos) else 2)
+
+    def _pintar_caixinhas(self):
+        for iid in self._folhas():
+            self.tree.item(iid, image=self._img_chk[1 if iid in self.marcados else 0])
+        for pai in self.grupos:
+            self.tree.item(pai, image=self._img_chk[self._estado_bloco(pai)])
+
+    def _alternar_caixinha(self, iid):
+        """Linha de caminho: marca/desmarca. Linha do jogo: desmarcada -> marca os caminhos confirmados (ou todos,
+        se só houver palpites); marcada ou parcial -> desmarca todos."""
+        if iid in self.grupos:
+            filhos = self.grupos[iid]
+            if self._estado_bloco(iid) == 0:
+                conf = [f for f in filhos if self.row_origin.get(f) in ("Manifesto", "Personalizado")]
+                self.marcados.update(conf or filhos)
+            else:
+                self.marcados.difference_update(filhos)
+        elif iid in self.row_paths:
+            self.marcados.symmetric_difference_update({iid})
+        self._pintar_caixinhas()
+        n = len(self.marcados)
+        self.var_status.set(T('{0} caminho(s) marcado(s) para o backup.', n) if n else T("Nenhum caminho marcado."))
+
+    def _on_click(self, event):
+        """Clique na caixinha (imagem da coluna Jogo) marca/desmarca sem mudar a seleção."""
+        iid = self.tree.identify_row(event.y)
+        if not iid or self.tree.identify_column(event.x) != "#0":
+            return None
+        if "image" not in str(self.tree.identify_element(event.x, event.y)):
+            return None
+        self._alternar_caixinha(iid)
+        return "break"
+
+    def _on_double(self, event):
+        iid = self.tree.identify_row(event.y)
+        if iid in self.grupos:  # linha-mãe: abre/fecha o bloco
+            self.tree.item(iid, open=not self.tree.item(iid, "open"))
+            return "break"
+        self._open()
+        return "break"
 
     def _sort_by(self, col):
         # primeiro clique: Modificado = mais recente primeiro; demais colunas = A→Z
         desc = not self.sort_desc.get(col, col not in ("modificado", "tamanho", "backup"))
         self.sort_desc[col] = desc
-        items = list(self.tree.get_children())
         if col == "modificado":
             key = lambda i: self.row_mtime.get(i, 0)
         elif col == "tamanho":
@@ -766,11 +921,17 @@ class App(ctk.CTk):
             def key(i):
                 v = str(self.tree.set(i, col))
                 return (0, int(v), "") if v.isdigit() else (1, 0, v.lower())
+        elif col == "jogo":
+            key = lambda i: str(self.tree.item(i, "text")).lower()
+        elif col == "caminho":  # linha-mãe ordena pelo primeiro caminho dela
+            key = lambda i: (self.row_paths.get(self.grupos[i][0], "") if i in self.grupos else self.row_paths.get(i, "")).lower()
         else:
             key = lambda i: str(self.tree.set(i, col)).lower()
-        items.sort(key=key, reverse=desc)
-        for idx, i in enumerate(items):
-            self.tree.move(i, "", idx)
+        for pai in [""] + list(self.grupos):
+            items = list(self.tree.get_children(pai))
+            items.sort(key=key, reverse=desc)
+            for idx, i in enumerate(items):
+                self.tree.move(i, pai, idx)
         self._mark_sorted(col, desc)
 
     # ---------------------------------------------------- fila de eventos
@@ -855,23 +1016,7 @@ class App(ctk.CTk):
                 elif kind == "done":
                     self._finish()
                     val, marca, ocultas = val
-                    for r in val:  # r = (jogo, appid, caminho, origem, data, tamanho, aproximado)
-                        eh_reg = savefinder.is_reg(r[2])
-                        appid_txt = "—" if r[1] in (None, "") else str(r[1])  # jogos fora da Steam não têm AppID
-                        loja = savefinder.loja_do_caminho(str(r[2]), self.var_pasta.get().strip(),
-                                                          "" if r[1] in (None, "") else str(r[1]), str(r[0])) or "—"
-                        loja = T(loja)
-                        iid = self.tree.insert(
-                            "", "end",
-                            values=[str(r[0]), appid_txt, loja, T(str(r[3])), savefinder.fmt_mtime(r[4]), "",
-                                    "—" if eh_reg else savefinder.fmt_size(r[5], r[6]), str(r[2])],
-                            tags=() if r[3] in ("Manifesto", "Personalizado") else ("palpite",),
-                        )
-                        self.row_paths[iid] = str(r[2])
-                        self.row_info[iid] = (str(r[0]), appid_txt)
-                        self.row_mtime[iid] = r[4] or 0
-                        self.row_origin[iid] = str(r[3])
-                        self.row_size[iid] = r[5] or 0
+                    self._preencher_resultados(val)
                     velhos = self._atualizar_coluna_backup()
                     if marca:
                         self.sort_desc[marca[0]] = marca[1]
@@ -881,6 +1026,7 @@ class App(ctk.CTk):
                         self.var_status.set(
                             T('{0} caminho(s) encontrado(s).', len(val))
                             + (T(' {0} pasta(s) vazia(s) ocultada(s).', ocultas) if ocultas else "")
+                            + (T(' {0} jogo(s) com mais de um caminho agrupado(s): clique na setinha para ver cada um.', len(self.grupos)) if self.grupos else "")
                             + (T(' {0} com o save mais novo que o último backup (⚠).', velhos) if velhos else "")
                             + T(" Dê dois cliques para abrir a pasta."))
                     elif ocultas:
@@ -925,7 +1071,7 @@ class App(ctk.CTk):
 
     def _open(self):
         """Abre a origem do save no Explorer: o arquivo destacado na pasta dele, ou a própria pasta."""
-        sel = self.tree.selection() or self.tree.get_children()
+        sel = self._sel_folhas() or self._folhas()
         if not sel:
             self.var_status.set(T("Nenhum resultado para abrir."))
             return
@@ -967,7 +1113,7 @@ class App(ctk.CTk):
         self.var_status.set(T("Copiado para a área de transferência."))
 
     def _copy_selected(self):
-        sel = self.tree.selection()
+        sel = self._sel_folhas(todo_o_bloco=True)
         if sel:
             self._copy("\n".join(self._paths(sel)))
 
@@ -1931,13 +2077,15 @@ class App(ctk.CTk):
         manifesto (ou o cadastro personalizado) conhece para ele. Resultados de "Varredura"/"PowerShell"
         são palpites, então esses só entram se estiverem selecionados. Sem seleção: todos os jogos da tabela.
         """
-        todas = list(self.tree.get_children())
+        todas = self._folhas()
         if not todas:
             self.var_status.set(T("Faça uma busca antes de fazer o backup."))
             return
         info = lambda i: self.row_info.get(i, ("", ""))
-        sel = self.tree.selection()
-        if sel:
+        sel = self._sel_folhas()
+        if self.marcados:  # o que está marcado nas caixinhas é exatamente o que vai no backup
+            alvo = [i for i in todas if i in self.marcados]
+        elif sel:
             alvo = self._rows_do_jogo(sel, todas)
         else:
             alvo = todas
@@ -2031,8 +2179,8 @@ class App(ctk.CTk):
     # ------------------------------------------- vigiar jogo / backup automático
     def _watch_game(self):
         """Marca o jogo selecionado para fazer backup sozinho quando ele fechar."""
-        todas = list(self.tree.get_children())
-        sel = self.tree.selection()
+        todas = self._folhas()
+        sel = self._sel_folhas()
         if not sel:
             self.var_status.set(T("Selecione o jogo que você quer vigiar."))
             return

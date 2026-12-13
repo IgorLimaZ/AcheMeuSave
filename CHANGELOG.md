@@ -3,6 +3,12 @@
 Todas as mudanças de cada versão do Ache meu Save. A versão mais nova fica no topo.
 Os arquivos de cada versão ficam na página de [Releases](../../releases).
 
+## 1.0.6
+
+- **Jogos com vários caminhos agrupados** no Modo de backup: o jogo aparece numa linha só (com o total de caminhos, o tamanho somado e a data mais recente). Clicando na setinha, os caminhos aparecem logo abaixo, com o nome do jogo recuado.
+- **Caixinhas de marcar** em cada linha: o que estiver marcado é exatamente o que vai no backup. A caixinha do jogo marca os caminhos confirmados; os palpites (varredura) são marcados um a um. Sem nada marcado, o backup usa a linha selecionada, como antes.
+- "Copiar caminho" na linha do jogo copia todos os caminhos.
+
 ## 1.0.5
 
 - **Exportar e importar jogos personalizados** (aba Jogos personalizados): um arquivo `.json` que funciona em outro PC. As pastas do usuário viram marcadores (ex.: `<winAppData>`), e o nome de usuário do Windows e os IDs de conta Steam não vão no arquivo. Na importação, se um jogo já existe com outros caminhos, o programa pergunta se substitui ou mantém o seu.
