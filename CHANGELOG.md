@@ -1,0 +1,33 @@
+# Novidades
+
+Todas as mudanças de cada versão do Ache meu Save. A versão mais nova fica no topo.
+Os arquivos de cada versão ficam na página de [Releases](../../releases).
+
+## 1.0.5
+
+- **Exportar e importar jogos personalizados** (aba Jogos personalizados): um arquivo `.json` que funciona em outro PC. As pastas do usuário viram marcadores (ex.: `<winAppData>`), e o nome de usuário do Windows e os IDs de conta Steam não vão no arquivo. Na importação, se um jogo já existe com outros caminhos, o programa pergunta se substitui ou mantém o seu.
+- **Coluna "Último backup"** no Modo de backup: data do backup mais recente de cada caminho, ou "Nunca". Um **⚠** indica que o save mudou depois desse backup.
+- **Coluna "Loja" no Modo de restauração.** A loja passa a ser gravada junto com cada backup; nos backups antigos ela é calculada pelo caminho de origem.
+
+## 1.0.4
+
+- **Coluna "Loja"** no Modo de backup: Steam, Epic Games, GOG, Xbox / Microsoft Store, Ubisoft Connect, EA, Battle.net, Amazon Games, itch.io ou Heroic.
+- A loja só é afirmada com prova (caminho do save, conta Steam deste PC, `steam_autocloud.vdf` ou registro da própria Steam). Saves de emuladores ou sem registro na Steam deste PC aparecem como **Emulador**; sem prova nenhuma, "—".
+
+## 1.0.3
+
+- Versão de teste do ciclo de atualização pelo botão do programa. Sem mudanças para quem usa.
+
+## 1.0.2
+
+- **Atualizador corrigido:** a instalação da atualização não trava mais numa janela preta.
+- Guia completo (GUIA.md) em português, inglês e espanhol, com imagens.
+
+## 1.0.1
+
+- Versão de teste do ciclo de atualização. Sem mudanças para quem usa.
+
+## 1.0.0
+
+- Primeira versão publicada: localiza saves pelo manifesto do Ludusavi (com varredura do PC como alternativa), faz backup com conferência da cópia e selo de integridade, restaura, vigia jogos, cadastra jogos personalizados, roda na bandeja e em português, inglês e espanhol.
+- Atualizações pelo próprio programa, com assinatura digital (Ed25519).

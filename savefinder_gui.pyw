@@ -141,6 +141,7 @@ class App(ctk.CTk):
         self.rest_busy = False
         self.sort_desc = {}       # coluna -> última ordenação (True = decrescente)
         self.row_size = {}        # id da linha da tabela -> tamanho em bytes
+        self.row_backup = {}      # id da linha da tabela -> data (timestamp) do último backup desse caminho (0 = nunca)
         self.cancel_event = threading.Event()
         self.backup_busy = False
         self.cfg = savefinder.load_settings()
@@ -333,11 +334,13 @@ class App(ctk.CTk):
                         font=("Segoe UI", 11, "bold"), padding=(8, 7))
         style.map("Saves.Treeview.Heading", background=[("active", "#243049")])
 
-        cols = ("jogo", "appid", "loja", "origem", "modificado", "tamanho", "caminho")
+        cols = ("jogo", "appid", "loja", "origem", "modificado", "backup", "tamanho", "caminho")
         self.tree = ttk.Treeview(tbl, columns=cols, show="headings", selectmode="extended", style="Saves.Treeview")
         self.headers = {"jogo": T("Jogo"), "appid": "AppID", "loja": T("Loja"), "origem": T("Origem"),
-                        "modificado": T("Modificado"), "tamanho": T("Tamanho"), "caminho": T("Caminho")}
-        widths = {"jogo": 180, "appid": 70, "loja": 125, "origem": 95, "modificado": 140, "tamanho": 80, "caminho": 380}
+                        "modificado": T("Modificado"), "backup": T("Último backup"), "tamanho": T("Tamanho"),
+                        "caminho": T("Caminho")}
+        widths = {"jogo": 180, "appid": 70, "loja": 115, "origem": 90, "modificado": 135, "backup": 145, "tamanho": 95,
+                  "caminho": 380}
         for c in cols:
             self.tree.heading(c, text=self.headers[c], anchor="w", command=lambda c=c: self._sort_by(c))
             self.tree.column(c, width=widths[c], anchor="w", stretch=(c == "caminho"))
@@ -527,6 +530,7 @@ class App(ctk.CTk):
             self.row_mtime.clear()
             self.row_origin.clear()
             self.row_size.clear()
+            self.row_backup.clear()
             self.sort_desc.clear()
             self._mark_sorted(None)
         self.busy = True
@@ -727,15 +731,37 @@ class App(ctk.CTk):
             arrow = (" ▼" if desc else " ▲") if c == col else ""
             self.tree.heading(c, text=title + arrow)
 
+    def _atualizar_coluna_backup(self):
+        """Preenche "Último backup" de cada linha; marca com ⚠ quando o save mudou depois dele. Retorna quantas têm ⚠."""
+        try:
+            indice = savefinder.indice_backups()
+        except Exception:  # noqa: BLE001  (a coluna é só informativa)
+            savefinder.log_error("não consegui ler os backups para a coluna Último backup", exc=True)
+            return 0
+        velhos = 0
+        for iid in self.tree.get_children():
+            u = savefinder.ultimo_backup(self.row_paths.get(iid, ""), indice)
+            if not u:
+                texto, ts = T("Nunca"), 0
+            else:
+                texto, ts = u[1][:16], u[0]
+                if savefinder.backup_desatualizado(self.row_mtime.get(iid, 0), u):
+                    texto, velhos = "⚠ " + texto, velhos + 1
+            self.row_backup[iid] = ts
+            self.tree.set(iid, "backup", texto)
+        return velhos
+
     def _sort_by(self, col):
         # primeiro clique: Modificado = mais recente primeiro; demais colunas = A→Z
-        desc = not self.sort_desc.get(col, col not in ("modificado", "tamanho"))
+        desc = not self.sort_desc.get(col, col not in ("modificado", "tamanho", "backup"))
         self.sort_desc[col] = desc
         items = list(self.tree.get_children())
         if col == "modificado":
             key = lambda i: self.row_mtime.get(i, 0)
         elif col == "tamanho":
             key = lambda i: self.row_size.get(i, 0)
+        elif col == "backup":
+            key = lambda i: self.row_backup.get(i, 0)
         elif col == "appid":
             def key(i):
                 v = str(self.tree.set(i, col))
@@ -809,6 +835,8 @@ class App(ctk.CTk):
                     ok, erros, base, njogos, auto = val
                     self.backup_busy = False
                     self.btn_backup.configure(state="normal")
+                    if ok:
+                        self._atualizar_coluna_backup()
                     if ok and not erros and auto:
                         self.var_status.set(T('Backup automático ({0}) concluído: {1} item(ns) em {2}', T(auto), ok, base))
                         self._notify(T("Backup concluído"), T('{0} item(ns) de {1} jogo(s) — {2}', ok, njogos, T(auto)))
@@ -835,7 +863,7 @@ class App(ctk.CTk):
                         loja = T(loja)
                         iid = self.tree.insert(
                             "", "end",
-                            values=[str(r[0]), appid_txt, loja, T(str(r[3])), savefinder.fmt_mtime(r[4]),
+                            values=[str(r[0]), appid_txt, loja, T(str(r[3])), savefinder.fmt_mtime(r[4]), "",
                                     "—" if eh_reg else savefinder.fmt_size(r[5], r[6]), str(r[2])],
                             tags=() if r[3] in ("Manifesto", "Personalizado") else ("palpite",),
                         )
@@ -844,6 +872,7 @@ class App(ctk.CTk):
                         self.row_mtime[iid] = r[4] or 0
                         self.row_origin[iid] = str(r[3])
                         self.row_size[iid] = r[5] or 0
+                    velhos = self._atualizar_coluna_backup()
                     if marca:
                         self.sort_desc[marca[0]] = marca[1]
                         self._mark_sorted(*marca)
@@ -852,6 +881,7 @@ class App(ctk.CTk):
                         self.var_status.set(
                             T('{0} caminho(s) encontrado(s).', len(val))
                             + (T(' {0} pasta(s) vazia(s) ocultada(s).', ocultas) if ocultas else "")
+                            + (T(' {0} com o save mais novo que o último backup (⚠).', velhos) if velhos else "")
                             + T(" Dê dois cliques para abrir a pasta."))
                     elif ocultas:
                         self.var_status.set(
@@ -988,6 +1018,8 @@ class App(ctk.CTk):
         self._button(acts, T("Novo jogo"), self._custom_new, kind=2).grid(row=0, column=0)
         self._button(acts, T("Salvar jogo"), self._custom_save).grid(row=0, column=1, padx=10)
         self._button(acts, T("Excluir jogo"), self._custom_delete, kind=2).grid(row=0, column=2)
+        self._button(acts, T("Exportar jogos..."), self._custom_export, kind=2).grid(row=0, column=3, padx=(30, 0))
+        self._button(acts, T("Importar jogos..."), self._custom_import, kind=2).grid(row=0, column=4, padx=10)
 
     def _custom_refresh(self):
         for i in self.cg_tree.get_children():
@@ -1078,6 +1110,65 @@ class App(ctk.CTk):
             savefinder.save_custom_games([x for x in savefinder.load_custom_games() if x["name"] != g["name"]])
             self._custom_new()
             self._custom_refresh()
+
+    def _custom_export(self):
+        if not savefinder.load_custom_games():
+            messagebox.showinfo(APP_NAME, T("Ainda não há jogos personalizados para exportar."))
+            return
+        destino = filedialog.asksaveasfilename(
+            title=T("Exportar jogos personalizados"), defaultextension=".json",
+            initialfile="jogos_personalizados_AcheMeuSave.json", filetypes=[("JSON", "*.json")])
+        if not destino:
+            return
+        try:
+            n, fixos = savefinder.exportar_jogos(destino)
+        except Exception as e:  # noqa: BLE001
+            savefinder.log_error("exportar jogos falhou", exc=True)
+            messagebox.showerror(APP_NAME, T("Não consegui exportar: {0}", e))
+            return
+        msg = T('{0} jogo(s) exportado(s) para:\n{1}\n\nO arquivo funciona em outro PC: as pastas do usuário viram marcadores e o seu nome de usuário do Windows e os IDs de conta Steam não vão nele.', n, destino)
+        if fixos:
+            msg += T('\n\n{0} caminho(s) fora da pasta do usuário (ex.: D:\\Jogos) continuam fixos: só funcionam se o outro PC tiver a mesma pasta.', fixos)
+        self.var_status.set(T('{0} jogo(s) exportado(s).', n))
+        messagebox.showinfo(T("Exportar jogos personalizados"), msg)
+
+    def _custom_import(self):
+        arquivo = filedialog.askopenfilename(title=T("Importar jogos personalizados"), filetypes=[("JSON", "*.json")])
+        if not arquivo:
+            return
+        try:
+            leitura = savefinder.ler_importacao(arquivo)
+        except ValueError as e:
+            messagebox.showerror(T("Importar jogos personalizados"), str(e))
+            return
+        except Exception as e:  # noqa: BLE001
+            savefinder.log_error("importar jogos falhou", exc=True)
+            messagebox.showerror(T("Importar jogos personalizados"), T("Não consegui ler o arquivo: {0}", e))
+            return
+        novos, conflitos, iguais = leitura["novos"], leitura["conflitos"], leitura["iguais"]
+        if not novos and not conflitos:
+            messagebox.showinfo(T("Importar jogos personalizados"),
+                                T('Nada para importar: os {0} jogo(s) do arquivo já estão cadastrados aqui, iguais.', len(iguais)))
+            return
+        substituir = False
+        if conflitos:
+            nomes = "\n".join("• " + g["name"] for g in conflitos[:12]) + ("\n..." if len(conflitos) > 12 else "")
+            resp = messagebox.askyesnocancel(
+                T("Importar jogos personalizados"),
+                T('{0} jogo(s) novo(s) no arquivo.\n\n{1} jogo(s) já existem aqui com outros caminhos:\n{2}\n\nSim: substituir pelos do arquivo.\nNão: manter os seus (importa só os novos).\nCancelar: não importar nada.', len(novos), len(conflitos), nomes))
+            if resp is None:
+                return
+            substituir = bool(resp)
+        try:
+            n, trocados = savefinder.aplicar_importacao(leitura, substituir)
+        except Exception as e:  # noqa: BLE001
+            messagebox.showerror(APP_NAME, str(e))
+            return
+        self._custom_refresh()
+        self.var_status.set(T('Importação concluída: {0} novo(s), {1} substituído(s).', n, trocados))
+        messagebox.showinfo(T("Importar jogos personalizados"),
+                            T('Importação concluída: {0} novo(s), {1} substituído(s).', n, trocados)
+                            + T('\n\nConfira os caminhos na lista: pastas fora da pasta do usuário só funcionam se existirem neste PC.'))
 
     # ------------------------------------------------------ aba: configurações
     def _build_settings(self):
@@ -1442,7 +1533,8 @@ class App(ctk.CTk):
             row=0, column=3, padx=14)
 
         f1, self.bk_tree = self._make_table(
-            rest, (("jogo", T("Jogo"), 280), ("data", T("Data do backup"), 160), ("itens", T("Itens"), 70), ("tipo", T("Tipo"), 170)),
+            rest, (("jogo", T("Jogo"), 260), ("loja", T("Loja"), 130), ("data", T("Data do backup"), 160),
+                   ("itens", T("Itens"), 70), ("tipo", T("Tipo"), 170)),
             "jogo", height=6)
         f1.grid(row=1, column=0, sticky="nsew")
         self.bk_tree.bind("<<TreeviewSelect>>", self._on_backup_select)
@@ -1536,7 +1628,12 @@ class App(ctk.CTk):
             self.var_status.set(T('Não consegui ler a pasta de backups: {0}', e))
             return
         for r in runs:
-            iid = self.bk_tree.insert("", "end", values=(r["jogo"], r["data"], len(r["itens"]), T(r["rotulo"] or "Manual")))
+            try:
+                loja = savefinder.loja_do_backup(r)
+            except Exception:  # noqa: BLE001
+                loja = ""
+            iid = self.bk_tree.insert("", "end", values=(r["jogo"], T(loja) if loja else "—", r["data"], len(r["itens"]),
+                                                         T(r["rotulo"] or "Manual")))
             self.rest_runs[iid] = r
         self.var_rest_info.set(T('{0} backup(s) de {1} jogo(s) em: {2}', len(runs), len({r['jogo'] for r in runs}), savefinder.backup_base()))
         self.var_status.set(T("Selecione um backup para ver onde ele será restaurado.") if runs else

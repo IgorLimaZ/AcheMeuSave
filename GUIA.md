@@ -155,9 +155,12 @@ Serve para **encontrar** saves e **copiá-los**.
 - **Cancelar:** interrompe a busca em andamento. A barra verde mostra o progresso.
 
 ### Tabela de resultados
-Colunas: **Jogo**, **AppID**, **Loja**, **Origem** (de onde veio o resultado), **Modificado**, **Tamanho** e **Caminho**.
+Colunas: **Jogo**, **AppID**, **Loja**, **Origem** (de onde veio o resultado), **Modificado**, **Último backup**, **Tamanho** e **Caminho**.
 
 **Loja** mostra a loja ou o launcher a que o save pertence (Steam, Epic Games, GOG, Xbox / Microsoft Store, Ubisoft Connect, EA, Battle.net, Amazon Games, itch.io ou Heroic). O programa só afirma a loja quando há **prova**: o caminho mostra a loja, a pasta do save contém o ID de uma conta Steam deste PC ou o arquivo `steam_autocloud.vdf`, ou a própria Steam registrou o jogo neste PC (instalação, pasta `userdata` ou "última vez jogado"). Se não houver prova da Steam, aparece **Emulador**: save em pastas típicas de emuladores (GSE Saves, Goldberg, CODEX, OnlineFix etc.), ID Steam que não é de nenhuma conta deste PC, ou jogo com AppID da Steam que a Steam daqui nunca registrou. **—** significa que não há prova de nenhuma loja; o programa prefere não chutar.
+
+**Último backup** mostra a data do backup mais recente daquele caminho, ou **Nunca**. Com **⚠** na frente, o save foi modificado depois desse backup: vale fazer um novo. A barra de status também diz quantos estão assim.
+
 Legenda de cores: **● Confirmado (manifesto/personalizado)** vem da lista conhecida ou do que você cadastrou. **● Palpite (varredura)** é uma suposição do programa; confira antes de confiar.
 
 ### Botões de ação (embaixo da tabela)
@@ -186,7 +189,7 @@ Serve para **devolver** um save de um backup.
 - **Verificar todos os backups:** confere a integridade de todos, para saber se algum arquivo foi alterado ou corrompido.
 
 ### Lista de backups
-Colunas: **Jogo**, **Data do backup**, **Itens** e **Tipo**. Selecione um backup para ver o plano de restauração na tabela de baixo.
+Colunas: **Jogo**, **Loja**, **Data do backup**, **Itens** e **Tipo**. Selecione um backup para ver o plano de restauração na tabela de baixo. A **Loja** é gravada junto com o backup; nos backups feitos antes da versão 1.0.5 ela é calculada pelo caminho de origem.
 
 ### Plano de restauração
 Colunas: **Item do backup**, **Situação** e **Será restaurado em**.
@@ -226,6 +229,8 @@ Para jogos que **não estão na lista conhecida**, ou cujo save fica em lugar in
 | **Novo jogo** | Limpa os campos para cadastrar outro. |
 | **Salvar jogo** | Grava o jogo (precisa de nome e pelo menos um caminho). |
 | **Excluir jogo** | Remove o cadastro. **Os backups já feitos não são apagados.** |
+| **Exportar jogos...** | Grava todos os jogos personalizados num arquivo `.json` que funciona em outro PC: as pastas do usuário viram marcadores (ex.: `<winAppData>`), e o seu nome de usuário do Windows e os IDs de conta Steam não vão no arquivo. Caminhos fora da pasta do usuário (ex.: `D:\Jogos`) continuam fixos e só funcionam se o outro PC tiver a mesma pasta. |
+| **Importar jogos...** | Lê um arquivo exportado e adiciona os jogos, com os caminhos convertidos para este PC. Se um jogo já existe aqui com outros caminhos, o programa pergunta se substitui ou mantém o seu. |
 
 
 [⬆ Voltar ao sumário](#sumario)
@@ -492,9 +497,12 @@ Used to **find** saves and **copy** them.
 - **Cancel:** stops the search in progress. The green bar shows the progress.
 
 ### Results table
-Columns: **Game**, **AppID**, **Store**, **Source** (where the result came from), **Modified**, **Size** and **Path**.
+Columns: **Game**, **AppID**, **Store**, **Source** (where the result came from), **Modified**, **Last backup**, **Size** and **Path**.
 
 **Store** shows the store or launcher the save belongs to (Steam, Epic Games, GOG, Xbox / Microsoft Store, Ubisoft Connect, EA, Battle.net, Amazon Games, itch.io or Heroic). The program only states the store when there is **proof**: the path shows the store, the save folder contains the ID of a Steam account on this PC or a `steam_autocloud.vdf` file, or Steam itself registered the game on this PC (install, `userdata` folder or "last played"). Without proof from Steam, **Emulator** appears: save in typical emulator folders (GSE Saves, Goldberg, CODEX, OnlineFix, etc.), a Steam ID that belongs to no account on this PC, or a game with a Steam AppID that this PC's Steam never registered. **—** means there is no proof of any store; the program prefers not to guess.
+
+**Last backup** shows the date of the most recent backup of that path, or **Never**. With **⚠** in front, the save was modified after that backup: it is worth making a new one. The status bar also says how many are like that.
+
 Colour legend: **● Confirmed (manifest/custom)** comes from the known list or from what you registered. **● Guess (scan)** is a guess made by the program; check it before trusting it.
 
 ### Action buttons (under the table)
@@ -523,7 +531,7 @@ Used to **put back** a save from a backup.
 - **Verify all backups:** checks the integrity of all of them, to find out whether any file was changed or corrupted.
 
 ### Backup list
-Columns: **Game**, **Backup date**, **Items** and **Type**. Select a backup to see the restore plan in the table below.
+Columns: **Game**, **Store**, **Backup date**, **Items** and **Type**. Select a backup to see the restore plan in the table below. The **Store** is saved with the backup; for backups made before version 1.0.5 it is worked out from the source path.
 
 ### Restore plan
 Columns: **Backup item**, **Status** and **Will be restored to**.
@@ -563,6 +571,8 @@ For games that are **not in the known list**, or whose save is in an unusual pla
 | **New game** | Clears the fields so you can register another one. |
 | **Save game** | Saves the game (needs a name and at least one path). |
 | **Delete game** | Removes the registration. **Backups already made are not deleted.** |
+| **Export games...** | Saves all custom games to a `.json` file that works on another PC: user folders become placeholders (e.g. `<winAppData>`), and your Windows user name and Steam account IDs are not included. Paths outside the user folder (e.g. `D:\Games`) stay fixed and only work if the other PC has the same folder. |
+| **Import games...** | Reads an exported file and adds the games, with the paths converted for this PC. If a game already exists here with other paths, the program asks whether to replace it or keep yours. |
 
 
 [⬆ Back to the index](#sumario)
@@ -829,9 +839,12 @@ Sirve para **encontrar** partidas y **copiarlas**.
 - **Cancelar:** interrumpe la búsqueda en curso. La barra verde muestra el progreso.
 
 ### Tabla de resultados
-Columnas: **Juego**, **AppID**, **Tienda**, **Origen** (de dónde vino el resultado), **Modificado**, **Tamaño** y **Ruta**.
+Columnas: **Juego**, **AppID**, **Tienda**, **Origen** (de dónde vino el resultado), **Modificado**, **Último backup**, **Tamaño** y **Ruta**.
 
 **Tienda** muestra la tienda o el launcher a la que pertenece la partida (Steam, Epic Games, GOG, Xbox / Microsoft Store, Ubisoft Connect, EA, Battle.net, Amazon Games, itch.io o Heroic). El programa solo afirma la tienda cuando hay **prueba**: la ruta muestra la tienda, la carpeta de la partida contiene el ID de una cuenta de Steam de este PC o el archivo `steam_autocloud.vdf`, o la propia Steam registró el juego en este PC (instalación, carpeta `userdata` o "última vez jugado"). Sin prueba de Steam aparece **Emulador**: partida en carpetas típicas de emuladores (GSE Saves, Goldberg, CODEX, OnlineFix, etc.), un ID de Steam que no es de ninguna cuenta de este PC, o un juego con AppID de Steam que la Steam de aquí nunca registró. **—** significa que no hay prueba de ninguna tienda; el programa prefiere no adivinar.
+
+**Último backup** muestra la fecha del backup más reciente de esa ruta, o **Nunca**. Con **⚠** delante, la partida se modificó después de ese backup: conviene hacer uno nuevo. La barra de estado también dice cuántos están así.
+
 Leyenda de colores: **● Confirmado (manifiesto/personalizado)** viene de la lista conocida o de lo que registraste. **● Suposición (escaneo)** es una conjetura del programa; compruébala antes de fiarte.
 
 ### Botones de acción (debajo de la tabla)
@@ -860,7 +873,7 @@ Sirve para **devolver** una partida desde un backup.
 - **Verificar todos los backups:** comprueba la integridad de todos, para saber si algún archivo fue alterado o se corrompió.
 
 ### Lista de backups
-Columnas: **Juego**, **Fecha del backup**, **Elementos** y **Tipo**. Selecciona un backup para ver el plan de restauración en la tabla de abajo.
+Columnas: **Juego**, **Tienda**, **Fecha del backup**, **Elementos** y **Tipo**. Selecciona un backup para ver el plan de restauración en la tabla de abajo. La **Tienda** se guarda junto con el backup; en los backups hechos antes de la versión 1.0.5 se calcula por la ruta de origen.
 
 ### Plan de restauración
 Columnas: **Elemento del backup**, **Situación** y **Se restaurará en**.
@@ -900,6 +913,8 @@ Para juegos que **no están en la lista conocida**, o cuya partida está en un l
 | **Nuevo juego** | Limpia los campos para registrar otro. |
 | **Guardar juego** | Guarda el juego (necesita nombre y al menos una ruta). |
 | **Eliminar juego** | Quita el registro. **Los backups ya hechos no se borran.** |
+| **Exportar juegos...** | Guarda todos los juegos personalizados en un archivo `.json` que funciona en otro PC: las carpetas del usuario se convierten en marcadores (p. ej., `<winAppData>`), y tu nombre de usuario de Windows y los ID de cuenta de Steam no se incluyen. Las rutas fuera de la carpeta del usuario (p. ej., `D:\Juegos`) quedan fijas y solo funcionan si el otro PC tiene la misma carpeta. |
+| **Importar juegos...** | Lee un archivo exportado y añade los juegos, con las rutas convertidas para este PC. Si un juego ya existe aquí con otras rutas, el programa pregunta si lo reemplaza o mantiene el tuyo. |
 
 
 [⬆ Volver al índice](#sumario)

@@ -9,7 +9,8 @@ Encontra, faz backup e restaura os **saves dos seus jogos** no Windows.
 - **Localiza os saves** de milhares de jogos usando o manifesto do [Ludusavi](https://github.com/mtkennerly/ludusavi-manifest), com varredura do PC como alternativa para jogos que não estão na lista.
 - **Faz backup** com conferência da cópia e selo de integridade, e **restaura** (no local original ou em outra pasta, se o jogo foi reinstalado em outro lugar).
 - **Vigia jogos**: faz o backup automático quando o jogo fecha, ou periodicamente enquanto ele está aberto.
-- **Jogos personalizados**: cadastre pastas, arquivos ou chaves do registro que não estejam na lista.
+- **Jogos personalizados**: cadastre pastas, arquivos ou chaves do registro que não estejam na lista, e exporte ou importe esse cadastro para usar em outro PC.
+- **Mostra a loja** de cada save (Steam, Epic, GOG, Xbox...) e avisa quando o save mudou depois do último backup.
 - Pode ficar na **bandeja do Windows** e iniciar junto com o Windows.
 - **Idiomas:** português (Brasil), English e Español.
 - **Funciona sem internet:** o programa traz uma cópia do manifesto embutida.
@@ -35,6 +36,10 @@ python savefinder_gui.pyw
 ## Guia completo
 
 Instalação, explicação de cada botão e opção, e o que o programa pode e não pode fazer: veja o [GUIA.md](GUIA.md) (Português, English e Español).
+
+## Novidades
+
+O que mudou em cada versão: veja o [CHANGELOG.md](CHANGELOG.md).
 
 ## O aviso do Windows
 

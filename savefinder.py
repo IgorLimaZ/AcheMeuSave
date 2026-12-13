@@ -66,7 +66,7 @@ SETTINGS_FILE = os.path.join(app_root(), "configuracoes.json")
 CUSTOM_FILE = os.path.join(app_root(), "jogos_personalizados.json")
 APP_NAME = "Ache meu Save"  # nome provisório; igual em todos os idiomas (não é traduzido)
 APP_SLUG = "AcheMeuSave"   # nome sem espaços: .exe, pasta de distribuição e entrada de inicialização do Windows
-APP_VERSION = "1.0.4"
+APP_VERSION = "1.0.5"
 CHAVE_PUBLICA_UPDATE = "10cdec9a2433ef33fd5baf4455fc835c5bf42df6f27b454ed3b17fe8498fe769"  # chave pública Ed25519 (64 caracteres hex) que assina as releases; veja ferramentas_release.py
 GITHUB_REPO = "IgorLimaZ/AcheMeuSave"  # "usuario/repositorio" da página do projeto no GitHub; vazio = atualização do programa desligada
 EMBEDDED_NAME = "manifesto_embutido.json"  # manifesto que vai junto com o programa (somente leitura)
@@ -221,6 +221,163 @@ def custom_entries():
             "custom": True,
         })
     return out
+
+
+# --------------------------------------------------------------------------- #
+# Exportar / importar jogos personalizados (caminhos portáteis)
+# --------------------------------------------------------------------------- #
+FORMATO_EXPORTACAO = "AcheMeuSave-jogos"
+_MARCADORES_PORTATEIS = ("<winLocalAppDataLow>", "<winLocalAppData>", "<winAppData>", "<winDocuments>",
+                         "<winPublic>", "<winProgramData>", "<home>")
+_RE_ID64 = re.compile(r"(?<!\d)7656119\d{10}(?!\d)")
+LIMITE_IMPORT_JOGOS = 1000
+LIMITE_IMPORT_CAMINHOS = 50
+LIMITE_IMPORT_TEXTO = 1024
+
+
+def caminho_portavel(caminho):
+    """
+    Deixa o caminho válido em qualquer PC e sem dados pessoais: troca a pasta do usuário por marcadores
+    (<winAppData>, <winDocuments>, <home>...), a pasta da Steam por <root>, IDs de conta Steam por
+    <storeUserId> e o nome de usuário do Windows por <osUserName>. Chaves do registro ficam como estão.
+    """
+    p = str(caminho or "").strip()
+    if not p or p.upper().startswith("HKEY_") or p.startswith("<"):
+        return p
+    p = os.path.normpath(p)
+    dirs = win_dirs()
+    achados = []
+    for m in _MARCADORES_PORTATEIS:
+        rel = _rel_to(p, str(dirs[m]))
+        if rel is not None:
+            achados.append((len(str(dirs[m])), m, rel))
+    for raiz in steam_roots():
+        rel = _rel_to(p, raiz)
+        if rel is not None:
+            achados.append((len(raiz), "<root>", rel))
+    if achados:
+        _, marcador, rel = max(achados)
+        partes = [x for x in rel.replace("\\", "/").split("/") if x]
+    else:
+        drive, resto = os.path.splitdrive(p)
+        marcador, partes = drive, [x for x in resto.replace("\\", "/").split("/") if x]
+    usuario = (os.environ.get("USERNAME") or "").strip().lower()
+    saida = []
+    for i, parte in enumerate(partes):
+        if marcador == "<root>" and i == 1 and partes[0].lower() == "userdata" and parte.isdigit():
+            parte = "<storeUserId>"
+        elif _RE_ID64.fullmatch(parte):
+            parte = "<storeUserId>"
+        elif usuario and parte.lower() == usuario:
+            parte = "<osUserName>"
+        saida.append(parte)
+    if not marcador.startswith("<"):  # caminho fora das pastas do usuário (ex.: D:\Jogos\...): fica absoluto
+        return marcador + "\\" + "\\".join(saida) if saida else marcador + "\\"
+    return marcador + ("/" + "/".join(saida) if saida else "")
+
+
+def caminho_local(caminho):
+    """Desfaz caminho_portavel() neste PC. <root> e <storeUserId> ficam: a busca os resolve (Steam/curinga)."""
+    p = str(caminho or "").strip()
+    if not p or p.upper().startswith("HKEY_"):
+        return p
+    usuario = os.environ.get("USERNAME") or ""
+    if usuario:
+        p = p.replace("<osUserName>", usuario)
+    marcador, sep, rel = p.partition("/")
+    pasta = win_dirs().get(marcador) if marcador in _MARCADORES_PORTATEIS else None
+    if pasta:
+        return os.path.normpath(os.path.join(str(pasta), *[x for x in rel.split("/") if x]))
+    if p.startswith("<"):
+        return p
+    return os.path.normpath(p)
+
+
+def exportar_jogos(destino, nomes=None):
+    """Grava os jogos personalizados (todos, ou só os de 'nomes') num arquivo portátil. Retorna (jogos, caminhos_fixos)."""
+    jogos = load_custom_games()
+    if nomes:
+        alvo = {n.lower() for n in nomes}
+        jogos = [g for g in jogos if g["name"].lower() in alvo]
+    saida, fixos = [], 0
+    for g in jogos:
+        paths = []
+        for x in g.get("paths", []):
+            px = caminho_portavel(x)
+            if px and not px.startswith("<") and not px.upper().startswith("HKEY_"):
+                fixos += 1  # ficou absoluto (ex.: D:\Jogos): só funciona se o outro PC tiver a mesma pasta
+            paths.append(px)
+        saida.append({"name": g["name"], "appid": str(g.get("appid") or ""), "paths": paths})
+    dados = {"formato": FORMATO_EXPORTACAO, "versao": 1, "programa": f"{APP_NAME} {APP_VERSION}", "jogos": saida}
+    tmp = Path(str(destino) + ".tmp")
+    tmp.write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, destino)
+    log_info(f"exportados {len(saida)} jogo(s) personalizado(s)")
+    return len(saida), fixos
+
+
+def ler_importacao(arquivo):
+    """
+    Lê e valida um arquivo exportado. Retorna {"jogos": [...], "novos": [...], "iguais": [...], "conflitos": [...]}
+    com os caminhos já convertidos para este PC. Levanta ValueError se o arquivo não for válido.
+    """
+    try:
+        if os.path.getsize(arquivo) > 5 * 1024 * 1024:
+            raise ValueError(T("arquivo grande demais"))
+        dados = json.loads(Path(arquivo).read_text(encoding="utf-8-sig"))
+    except ValueError as e:
+        raise ValueError(T("arquivo inválido: {0}", e)) from None
+    if not isinstance(dados, dict) or dados.get("formato") != FORMATO_EXPORTACAO or not isinstance(dados.get("jogos"), list):
+        raise ValueError(T("este arquivo não é uma exportação de jogos do {0}", APP_NAME))
+    jogos, vistos = [], set()
+    for g in dados["jogos"][:LIMITE_IMPORT_JOGOS]:
+        if not isinstance(g, dict):
+            continue
+        nome = str(g.get("name") or "").strip()[:200]
+        appid = str(g.get("appid") or "").strip()
+        if not nome or nome.lower() in vistos:
+            continue
+        if not appid.isdigit():
+            appid = ""
+        paths = []
+        for x in (g.get("paths") if isinstance(g.get("paths"), list) else [])[:LIMITE_IMPORT_CAMINHOS]:
+            x = str(x or "").strip()
+            if not x or len(x) > LIMITE_IMPORT_TEXTO or "\x00" in x:
+                continue
+            local = caminho_local(x)
+            if local and local not in paths:
+                paths.append(local)
+        if not paths:
+            continue
+        vistos.add(nome.lower())
+        jogos.append({"name": nome, "appid": appid, "paths": paths})
+    atuais = {g["name"].lower(): g for g in load_custom_games()}
+    novos, iguais, conflitos = [], [], []
+    for g in jogos:
+        a = atuais.get(g["name"].lower())
+        if not a:
+            novos.append(g)
+        elif str(a.get("appid") or "") == g["appid"] and list(a.get("paths", [])) == g["paths"]:
+            iguais.append(g)
+        else:
+            conflitos.append(g)
+    return {"jogos": jogos, "novos": novos, "iguais": iguais, "conflitos": conflitos}
+
+
+def aplicar_importacao(leitura, substituir=False):
+    """Junta a importação aos jogos personalizados. Conflitos só são trocados com substituir=True. Retorna (novos, trocados)."""
+    lista = {g["name"].lower(): g for g in load_custom_games()}
+    for g in leitura["novos"]:
+        lista[g["name"].lower()] = g
+    if substituir:
+        for g in leitura["conflitos"]:
+            lista[g["name"].lower()] = g
+    final = sorted(lista.values(), key=lambda g: g["name"].lower())
+    if not save_custom_games(final):
+        raise OSError(T("Não consegui salvar o arquivo de jogos personalizados (veja savefinder.log)."))
+    trocados = len(leitura["conflitos"]) if substituir else 0
+    log_info(f"importados {len(leitura['novos'])} jogo(s) novo(s), {trocados} substituído(s)")
+    return len(leitura["novos"]), trocados
 
 
 # --------------------------------------------------------------------------- #
@@ -1747,6 +1904,11 @@ def fazer_backup(items, base=None, rotulo="", pastas_jogo=(), verificar=None):
             conta = detectar_conta(src, contas)
             if conta:
                 item["conta"] = conta
+            try:
+                item["loja"] = loja_do_caminho(src, next((x for x in pastas_jogo if x), ""),
+                                               "" if appid in (None, "—") else str(appid), str(jogo or ""))
+            except Exception:  # noqa: BLE001  (a loja é só informativa; nunca impede o backup)
+                pass
             reg["itens"].append(item)
             ok += 1
         except Exception as e:  # noqa: BLE001
@@ -1819,6 +1981,77 @@ def _mesma_origem(item, src):
     if is_reg(src):
         return a.lower() == src.lower()
     return os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(src))
+
+
+def loja_do_backup(run):
+    """Loja gravada no backup; para backups antigos (sem esse dado) calcula pela origem dos itens."""
+    gravadas = [i.get("loja") for i in run.get("itens", []) if "loja" in i]
+    if gravadas:
+        return next((x for x in gravadas if x), "")
+    appid = str(run.get("appid") or "")
+    for i in sorted(run.get("itens", []), key=lambda i: i.get("tipo") == "reg"):
+        origem = i.get("origem") or ""
+        if origem:
+            try:
+                loja = loja_do_caminho(origem, "", appid, run.get("jogo", ""))
+            except Exception:  # noqa: BLE001
+                loja = ""
+            if loja:
+                return loja
+    return ""
+
+
+def _ts_backup(run):
+    try:
+        return datetime.strptime(str(run.get("id", ""))[:19], "%Y-%m-%d_%H-%M-%S").timestamp()
+    except ValueError:
+        return 0.0
+
+
+def indice_backups(runs=None):
+    """[(origem normalizada, é_registro, timestamp, data)] de todos os itens de todos os backups."""
+    if runs is None:
+        try:
+            runs = listar_backups()
+        except Exception:  # noqa: BLE001
+            runs = []
+    out = []
+    for r in runs:
+        ts = _ts_backup(r)
+        if not ts:
+            continue
+        for i in r.get("itens", []):
+            origem = i.get("origem") or ""
+            if not origem:
+                continue
+            if is_reg(origem):
+                out.append((origem.replace("/", "\\").lower(), True, ts, r.get("data", "")))
+            else:
+                out.append((os.path.normcase(os.path.normpath(origem)), False, ts, r.get("data", "")))
+    return out
+
+
+def ultimo_backup(caminho, indice):
+    """(timestamp, data) do backup mais recente que cobre este caminho (ele mesmo ou uma pasta acima); None se nunca."""
+    if not caminho:
+        return None
+    if is_reg(caminho):
+        alvo, reg = caminho.replace("/", "\\").lower(), True
+    else:
+        alvo, reg = os.path.normcase(os.path.normpath(caminho)), False
+    melhor = None
+    for origem, eh_reg, ts, data in indice:
+        if eh_reg != reg:
+            continue
+        cobre = (alvo == origem or alvo.startswith(origem.rstrip("\\") + "\\")) if reg else _rel_to(alvo, origem) is not None
+        if cobre and (melhor is None or ts > melhor[0]):
+            melhor = (ts, data)
+    return melhor
+
+
+def backup_desatualizado(mtime_save, ultimo):
+    """True quando o save foi modificado depois do último backup (com folga de 2 s)."""
+    return bool(ultimo and mtime_save and mtime_save > ultimo[0] + 2)
 
 
 def backups_iguais(items, base=None, cancelar=None):

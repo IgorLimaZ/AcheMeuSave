@@ -6,7 +6,7 @@ __pycache__/
 # dados do usuário (ficam ao lado do programa)
 Meus Saves/
 configuracoes.json
-jogos_personalizados.json
+jogos_personalizados*.json
 savefinder.log
 
 # NUNCA publicar a chave privada de assinatura
