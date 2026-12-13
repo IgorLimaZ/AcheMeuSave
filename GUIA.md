@@ -80,21 +80,30 @@ Ele **não precisa de instalador**: é um programa portátil, que roda de dentro
 
 ## 2. Instalação
 
-### Opção A: programa pronto (.exe), a mais simples
-1. Abra a página de [Releases](../../releases) deste projeto e baixe o arquivo **`AcheMeuSave-X.Y.Z.zip`** (a versão mais recente).
+### Opção A: instalador, a mais simples
+1. Abra a página de [Releases](../../releases) deste projeto e baixe o **`AcheMeuSave-Setup-X.Y.Z.exe`** (a versão mais recente).
+2. Abra o arquivo. Se aparecer "O Windows protegeu o computador", clique em **Mais informações** e depois em **Executar assim mesmo** (veja o item 4 da opção B).
+3. **Tela 1:** confira a pasta do programa (o padrão é `%LOCALAPPDATA%\Programs\AcheMeuSave`, só para o seu usuário, sem pedir administrador) e se quer o atalho na Área de Trabalho. O idioma do instalador pode ser trocado no canto de cima.
+4. **Tela 2:** escolha onde guardar os backups. O padrão é `Área de Trabalho\Meus Saves`; se você escolher outra pasta, o programa cria `Meus Saves` dentro dela. Se a pasta ficar no OneDrive, o instalador avisa (os backups também iriam para a nuvem). Dá para mudar depois em **Configurações**.
+5. Clique em **Instalar**. No fim, deixe marcado **Iniciar o Ache meu Save** e clique em **Concluir**.
+
+O instalador confere a assinatura digital do programa antes de instalar. Ele cria o atalho no Menu Iniciar e registra o programa em **Configurações do Windows > Aplicativos instalados**. Instalar de novo por cima (ou uma versão mais nova) troca só os arquivos do programa: suas configurações e backups ficam.
+
+### Opção B: versão portátil (.zip), sem instalar
+1. Na página de [Releases](../../releases), baixe o arquivo **`AcheMeuSave-X.Y.Z.zip`**.
 2. Extraia o zip em uma pasta onde você tem permissão de escrita, por exemplo `C:\Programas\AcheMeuSave` ou `Documentos`. **Evite `C:\Program Files`**: o programa grava configurações e backups ao lado dele.
 3. Abra o **`AcheMeuSave.exe`** dentro da pasta extraída.
 4. **Aviso do Windows na primeira vez:** pode aparecer "O Windows protegeu o computador". Isso ocorre porque o programa não tem certificado de assinatura de código (é pago). Clique em **Mais informações** e depois em **Executar assim mesmo**. Antes, se quiser, confira que o download é o original (veja [SEGURANCA.md](SEGURANCA.md)).
 
 > Mantenha **todos os arquivos da pasta juntos**. Não mova só o `.exe` para outro lugar.
 
-### Opção B: rodar pelo código-fonte (Python)
+### Opção C: rodar pelo código-fonte (Python)
 1. Instale o Python 3.10 ou mais novo (marque **Add Python to PATH** no instalador).
 2. Baixe o código-fonte (botão **Code**, depois **Download ZIP**) e extraia.
 3. No Prompt de Comando, dentro da pasta: `pip install -r requirements.txt`
 4. Abra com: `python savefinder_gui.pyw`
 
-### Opção C: gerar o seu próprio .exe
+### Opção D: gerar o seu próprio .exe
 Dê duplo clique no `build.bat` (precisa de Python e internet). O resultado fica em `dist\AcheMeuSave\`.
 
 ### Atualizando
@@ -347,7 +356,9 @@ Tudo fica **ao lado do programa**, exceto o cache do manifesto:
 | `savefinder.log` | Registro de eventos e erros. |
 | `%LOCALAPPDATA%\savefinder\` | Cache da lista de jogos baixada e arquivos temporários de atualização. |
 
-Para **levar tudo para outro PC**, copie a pasta do programa (com `Meus Saves`, `configuracoes.json` e `jogos_personalizados.json`).
+Na versão instalada, a pasta do programa é `%LOCALAPPDATA%\Programs\AcheMeuSave` (ou a que você escolheu) e os backups ficam na pasta escolhida no instalador (padrão: `Área de Trabalho\Meus Saves`). O arquivo `instalacao.json`, criado pelo instalador, guarda o que foi instalado, para a desinstalação.
+
+Para **levar tudo para outro PC**, copie a pasta do programa (com `configuracoes.json` e `jogos_personalizados.json`) e a sua pasta de backups. Para levar só os jogos personalizados, use **Exportar jogos...**.
 
 
 [⬆ Voltar ao sumário](#sumario)
@@ -393,6 +404,14 @@ Para **levar tudo para outro PC**, copie a pasta do programa (com `Meus Saves`, 
 
 ## 13. Desinstalar
 
+### Se você usou o instalador
+1. Abra **Configurações do Windows > Aplicativos > Aplicativos instalados**, procure **Ache meu Save** e clique em **Desinstalar**.
+2. Se o programa estiver aberto, ele pede para você fechá-lo (inclusive na bandeja, perto do relógio).
+3. Ele pergunta se você quer **manter os backups e as configurações**. A resposta recomendada é **Sim**: eles ficam guardados e voltam a ser usados se você instalar de novo. Se responder **Não**, ele pede uma confirmação e só então apaga, e apenas as pastas de backup que o próprio programa criou.
+
+A desinstalação remove os arquivos do programa, os atalhos, a entrada em Aplicativos instalados e a inicialização com o Windows.
+
+### Se você usa a versão portátil (.zip)
 1. Em **Configurações**, desmarque **Iniciar com o Windows** e clique em **Salvar configurações** (isso remove a entrada de inicialização).
 2. Feche o programa (inclusive pela bandeja).
 3. Apague a pasta do programa. **Copie antes a pasta `Meus Saves`** se quiser manter seus backups.
@@ -426,21 +445,30 @@ It **needs no installer**: it is a portable program that runs from its own folde
 
 ## 2. Installation
 
-### Option A: ready-made program (.exe), the simplest
-1. Open this project's [Releases](../../releases) page and download **`AcheMeuSave-X.Y.Z.zip`** (the latest version).
+### Option A: installer, the simplest
+1. Open this project's [Releases](../../releases) page and download **`AcheMeuSave-Setup-X.Y.Z.exe`** (the latest version).
+2. Open the file. If "Windows protected your PC" appears, click **More info** and then **Run anyway** (see item 4 of option B).
+3. **Screen 1:** check the program folder (the default is `%LOCALAPPDATA%\Programs\AcheMeuSave`, for your user only, with no administrator prompt) and whether you want a desktop shortcut. The installer language can be changed in the top corner.
+4. **Screen 2:** choose where to keep the backups. The default is `Desktop\Meus Saves`; if you pick another folder, the program creates `Meus Saves` inside it. If the folder is in OneDrive, the installer warns you (the backups would also go to the cloud). You can change it later in **Settings**.
+5. Click **Install**. At the end, leave **Start Ache meu Save** ticked and click **Finish**.
+
+The installer checks the program's digital signature before installing. It creates the Start menu shortcut and registers the program in **Windows Settings > Installed apps**. Installing again on top (or a newer version) only replaces the program files: your settings and backups stay.
+
+### Option B: portable version (.zip), no installation
+1. On the [Releases](../../releases) page, download **`AcheMeuSave-X.Y.Z.zip`**.
 2. Extract the zip into a folder where you have write permission, for example `C:\Programs\AcheMeuSave` or `Documents`. **Avoid `C:\Program Files`**: the program writes settings and backups next to itself.
 3. Open **`AcheMeuSave.exe`** inside the extracted folder.
 4. **Windows warning on first run:** "Windows protected your PC" may appear. This happens because the program has no code-signing certificate (they are paid). Click **More info** and then **Run anyway**. If you want, first check that the download is the original one (see [SEGURANCA.md](SEGURANCA.md), in Portuguese).
 
 > Keep **all the files in the folder together**. Do not move only the `.exe` somewhere else.
 
-### Option B: run from source code (Python)
+### Option C: run from source code (Python)
 1. Install Python 3.10 or newer (tick **Add Python to PATH** in the installer).
 2. Download the source code (**Code** button, then **Download ZIP**) and extract it.
 3. In Command Prompt, inside the folder: `pip install -r requirements.txt`
 4. Start it with: `python savefinder_gui.pyw`
 
-### Option C: build your own .exe
+### Option D: build your own .exe
 Double-click `build.bat` (needs Python and internet). The result is in `dist\AcheMeuSave\`.
 
 ### Updating
@@ -693,7 +721,9 @@ Everything lives **next to the program**, except the manifest cache:
 | `savefinder.log` | Log of events and errors. |
 | `%LOCALAPPDATA%\savefinder\` | Cache of the downloaded game list and temporary update files. |
 
-To **move everything to another PC**, copy the program folder (with `Meus Saves`, `configuracoes.json` and `jogos_personalizados.json`).
+In the installed version, the program folder is `%LOCALAPPDATA%\Programs\AcheMeuSave` (or the one you chose) and the backups are in the folder chosen in the installer (default: `Desktop\Meus Saves`). The `instalacao.json` file, created by the installer, records what was installed, for uninstalling.
+
+To **move everything to another PC**, copy the program folder (with `configuracoes.json` and `jogos_personalizados.json`) and your backups folder. To move only the custom games, use **Export games...**.
 
 
 [⬆ Back to the index](#sumario)
@@ -739,6 +769,14 @@ To **move everything to another PC**, copy the program folder (with `Meus Saves`
 
 ## 13. Uninstalling
 
+### If you used the installer
+1. Open **Windows Settings > Apps > Installed apps**, find **Ache meu Save** and click **Uninstall**.
+2. If the program is open, it asks you to close it (including from the tray, near the clock).
+3. It asks whether you want to **keep the backups and settings**. The recommended answer is **Yes**: they stay saved and are used again if you reinstall. If you answer **No**, it asks for confirmation and only then deletes, and only the backup folders the program itself created.
+
+Uninstalling removes the program files, the shortcuts, the Installed apps entry and the start-with-Windows entry.
+
+### If you use the portable version (.zip)
 1. In **Settings**, untick **Start with Windows** and click **Save settings** (this removes the startup entry).
 2. Close the program (including from the tray).
 3. Delete the program folder. **Copy the `Meus Saves` folder first** if you want to keep your backups.
@@ -772,21 +810,30 @@ Esta guía explica cómo instalar el programa, qué hace cada pestaña, botón y
 
 ## 2. Instalación
 
-### Opción A: programa listo (.exe), la más sencilla
-1. Abre la página de [Releases](../../releases) de este proyecto y descarga **`AcheMeuSave-X.Y.Z.zip`** (la versión más reciente).
+### Opción A: instalador, la más sencilla
+1. Abre la página de [Releases](../../releases) de este proyecto y descarga **`AcheMeuSave-Setup-X.Y.Z.exe`** (la versión más reciente).
+2. Abre el archivo. Si aparece "Windows protegió su PC", haz clic en **Más información** y luego en **Ejecutar de todas formas** (consulta el punto 4 de la opción B).
+3. **Pantalla 1:** revisa la carpeta del programa (por defecto `%LOCALAPPDATA%\Programs\AcheMeuSave`, solo para tu usuario, sin pedir administrador) y si quieres el acceso directo en el Escritorio. El idioma del instalador se puede cambiar en la esquina superior.
+4. **Pantalla 2:** elige dónde guardar los backups. Por defecto es `Escritorio\Meus Saves`; si eliges otra carpeta, el programa crea `Meus Saves` dentro de ella. Si la carpeta está en OneDrive, el instalador avisa (los backups también irían a la nube). Puedes cambiarla luego en **Configuración**.
+5. Haz clic en **Instalar**. Al final, deja marcado **Iniciar Ache meu Save** y haz clic en **Finalizar**.
+
+El instalador verifica la firma digital del programa antes de instalar. Crea el acceso directo en el menú Inicio y registra el programa en **Configuración de Windows > Aplicaciones instaladas**. Instalar de nuevo encima (o una versión más nueva) solo reemplaza los archivos del programa: tu configuración y tus backups se quedan.
+
+### Opción B: versión portátil (.zip), sin instalar
+1. En la página de [Releases](../../releases), descarga **`AcheMeuSave-X.Y.Z.zip`**.
 2. Extrae el zip en una carpeta donde tengas permiso de escritura, por ejemplo `C:\Programas\AcheMeuSave` o `Documentos`. **Evita `C:\Program Files`**: el programa guarda ajustes y backups junto a sí mismo.
 3. Abre **`AcheMeuSave.exe`** dentro de la carpeta extraída.
 4. **Aviso de Windows la primera vez:** puede aparecer "Windows protegió su PC". Ocurre porque el programa no tiene certificado de firma de código (son de pago). Haz clic en **Más información** y luego en **Ejecutar de todas formas**. Si quieres, antes comprueba que la descarga es la original (consulta [SEGURANCA.md](SEGURANCA.md), en portugués).
 
 > Mantén **todos los archivos de la carpeta juntos**. No muevas solo el `.exe` a otro sitio.
 
-### Opción B: ejecutar desde el código fuente (Python)
+### Opción C: ejecutar desde el código fuente (Python)
 1. Instala Python 3.10 o más reciente (marca **Add Python to PATH** en el instalador).
 2. Descarga el código fuente (botón **Code**, luego **Download ZIP**) y extráelo.
 3. En el Símbolo del sistema, dentro de la carpeta: `pip install -r requirements.txt`
 4. Ábrelo con: `python savefinder_gui.pyw`
 
-### Opción C: generar tu propio .exe
+### Opción D: generar tu propio .exe
 Haz doble clic en `build.bat` (necesita Python e internet). El resultado queda en `dist\AcheMeuSave\`.
 
 ### Actualizar
@@ -1039,7 +1086,9 @@ Todo queda **junto al programa**, salvo la caché del manifiesto:
 | `savefinder.log` | Registro de eventos y errores. |
 | `%LOCALAPPDATA%\savefinder\` | Caché de la lista de juegos descargada y archivos temporales de actualización. |
 
-Para **llevarlo todo a otro PC**, copia la carpeta del programa (con `Meus Saves`, `configuracoes.json` y `jogos_personalizados.json`).
+En la versión instalada, la carpeta del programa es `%LOCALAPPDATA%\Programs\AcheMeuSave` (o la que elegiste) y los backups están en la carpeta elegida en el instalador (por defecto: `Escritorio\Meus Saves`). El archivo `instalacao.json`, creado por el instalador, guarda lo que se instaló, para la desinstalación.
+
+Para **llevarlo todo a otro PC**, copia la carpeta del programa (con `configuracoes.json` y `jogos_personalizados.json`) y tu carpeta de backups. Para llevar solo los juegos personalizados, usa **Exportar juegos...**.
 
 
 [⬆ Volver al índice](#sumario)
@@ -1085,6 +1134,14 @@ Para **llevarlo todo a otro PC**, copia la carpeta del programa (con `Meus Saves
 
 ## 13. Desinstalar
 
+### Si usaste el instalador
+1. Abre **Configuración de Windows > Aplicaciones > Aplicaciones instaladas**, busca **Ache meu Save** y haz clic en **Desinstalar**.
+2. Si el programa está abierto, pide que lo cierres (también desde la bandeja, junto al reloj).
+3. Pregunta si quieres **conservar los backups y la configuración**. La respuesta recomendada es **Sí**: se quedan guardados y se vuelven a usar si lo instalas de nuevo. Si respondes **No**, pide una confirmación y solo entonces borra, y únicamente las carpetas de backup que creó el propio programa.
+
+La desinstalación quita los archivos del programa, los accesos directos, la entrada en Aplicaciones instaladas y el inicio con Windows.
+
+### Si usas la versión portátil (.zip)
 1. En **Configuración**, desmarca **Iniciar con Windows** y haz clic en **Guardar configuración** (así se quita la entrada de inicio).
 2. Cierra el programa (también desde la bandeja).
 3. Borra la carpeta del programa. **Copia antes la carpeta `Meus Saves`** si quieres conservar tus backups.

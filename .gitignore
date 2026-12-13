@@ -1,6 +1,8 @@
 # gerados na compilação / em uso
 build/
+build_setup/
 dist/
+release/
 *.spec
 __pycache__/
 # dados do usuário (ficam ao lado do programa)
@@ -8,11 +10,13 @@ Meus Saves/
 configuracoes.json
 jogos_personalizados*.json
 savefinder.log
+instalacao.json
 
 # NUNCA publicar a chave privada de assinatura
 chave_privada*
 *.key
 version_info.txt
+version_info_setup.txt
 *.sig
 SHA256SUMS.txt
 

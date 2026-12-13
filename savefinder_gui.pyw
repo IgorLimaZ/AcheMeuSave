@@ -118,6 +118,11 @@ class App(ctk.CTk):
         ctk.set_appearance_mode("dark")
         super().__init__(fg_color=BG)
         self.title(f"{APP_NAME} {savefinder.APP_VERSION}")
+        _aplicar_icone(self)
+        try:
+            savefinder.sincronizar_versao_instalada()  # depois de atualizar pelo botão: versão certa em Aplicativos instalados
+        except Exception:  # noqa: BLE001
+            pass
         self.geometry("1040x700")
         self.minsize(900, 620)
         self.f_normal = ctk.CTkFont(family="Segoe UI", size=14)
@@ -2302,12 +2307,16 @@ class App(ctk.CTk):
         try:
             import pystray
             from PIL import Image, ImageDraw
-            img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-            d = ImageDraw.Draw(img)
-            d.rounded_rectangle((3, 3, 61, 61), radius=14, fill=(47, 123, 224, 255))
-            d.rectangle((17, 14, 47, 50), fill=(255, 255, 255, 255))      # "disquete"
-            d.rectangle((22, 14, 42, 26), fill=(47, 123, 224, 255))
-            d.rectangle((23, 34, 41, 50), fill=(200, 215, 235, 255))
+            ico = savefinder.caminho_icone()
+            if ico:
+                img = Image.open(ico).convert("RGBA").resize((64, 64), Image.LANCZOS)
+            else:  # sem o icone.ico: desenha um disquete simples
+                img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+                d = ImageDraw.Draw(img)
+                d.rounded_rectangle((3, 3, 61, 61), radius=14, fill=(47, 123, 224, 255))
+                d.rectangle((17, 14, 47, 50), fill=(255, 255, 255, 255))
+                d.rectangle((22, 14, 42, 26), fill=(47, 123, 224, 255))
+                d.rectangle((23, 34, 41, 50), fill=(200, 215, 235, 255))
             menu = pystray.Menu(
                 pystray.MenuItem(T("Abrir"), lambda icon, item: self.q.put(("tray", "abrir")), default=True),
                 pystray.MenuItem(lambda item: self._tray_status_text(), None, enabled=False),
@@ -2337,5 +2346,71 @@ class App(ctk.CTk):
             except Exception:  # noqa: BLE001
                 pass
 
+def _aplicar_icone(janela):
+    """Põe o ícone do programa na janela (barra de título e barra de tarefas). Sem o arquivo, fica o padrão."""
+    ico = savefinder.caminho_icone()
+    if os.name == "nt" and not getattr(sys, "frozen", False):
+        # Rodando pelo Python, a barra de tarefas mostraria o ícone do Python: com um ID próprio ela usa o da janela.
+        # (No .exe não precisa: o ícone já vem do próprio arquivo, e assim os atalhos fixados continuam agrupando.)
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("IgorLimaZ.AcheMeuSave.dev")
+        except Exception:  # noqa: BLE001
+            pass
+    if ico and os.name == "nt":
+        try:
+            janela.iconbitmap(ico)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def desinstalar_interativo(argv):
+    """Desinstalação chamada pelo Windows (Aplicativos instalados): "AcheMeuSave.exe --desinstalar"."""
+    pasta = None
+    if "--pasta" in argv and argv.index("--pasta") + 1 < len(argv):
+        pasta = argv[argv.index("--pasta") + 1]
+    pasta = os.path.abspath(pasta or savefinder.app_root())
+    root = tk.Tk()
+    root.withdraw()
+    _aplicar_icone(root)
+    titulo = T("Desinstalar o {0}", APP_NAME)
+    try:
+        info = savefinder.info_instalacao(pasta)
+        if not info:
+            messagebox.showerror(titulo, T("Esta cópia não foi instalada pelo instalador. Para removê-la, basta apagar a pasta {0}.", pasta))
+            return
+        if not messagebox.askyesno(titulo, T("Desinstalar o {0} {1}?", APP_NAME, info.get("versao", ""))):
+            return
+        exe = os.path.join(pasta, savefinder.APP_SLUG + ".exe")
+        while savefinder.processos_do_exe(exe, ignorar_pid=os.getpid()) > 0:
+            if not messagebox.askretrycancel(titulo, T("O {0} está aberto. Feche o programa (inclusive na bandeja, perto do relógio) e clique em Repetir.", APP_NAME)):
+                return
+        try:
+            with open(os.path.join(pasta, "configuracoes.json"), encoding="utf-8") as f:
+                pasta_bk = str(__import__("json").load(f).get("pasta_backups") or "").strip()
+        except Exception:  # noqa: BLE001
+            pasta_bk = ""
+        pasta_bk = pasta_bk or os.path.join(pasta, savefinder.BACKUP_DIR_NAME)
+        # A pergunta é "manter?": clicar em Sim sem ler (o mais comum) nunca apaga nada.
+        manter = messagebox.askyesno(
+            titulo, T("Manter os seus backups e as configurações?\n\nBackups em: {0}\n\nSim (recomendado): eles continuam guardados e voltam a ser usados se você instalar de novo.\nNão: eles serão apagados.", pasta_bk),
+            default="yes")
+        apagar = False
+        if not manter:
+            apagar = messagebox.askyesno(
+                titulo, T("Tem certeza? Os backups em {0} e as configurações serão apagados para sempre.\n\nSim: apagar.\nNão: manter.", pasta_bk),
+                icon="warning", default="no")
+        savefinder.desinstalar(pasta, apagar)
+        messagebox.showinfo(titulo, T("O {0} foi desinstalado.", APP_NAME)
+                            + ("" if apagar else T("\n\nSeus backups continuam em: {0}", pasta_bk)))
+    except Exception as e:  # noqa: BLE001
+        messagebox.showerror(titulo, T("Não consegui desinstalar: {0}", e))
+    finally:
+        root.destroy()
+
+
 if __name__ == "__main__":
-    App().mainloop()
+    if "--desinstalar" in sys.argv:
+        desinstalar_interativo(sys.argv[1:])
+    else:
+        App().mainloop()

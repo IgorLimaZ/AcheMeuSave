@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/img/icone.png" width="96" alt=""></p>
+
 # Ache meu Save
 
 Encontra, faz backup e restaura os **saves dos seus jogos** no Windows.
@@ -18,8 +20,8 @@ Encontra, faz backup e restaura os **saves dos seus jogos** no Windows.
 
 ## Como usar
 
-1. Baixe o `AcheMeuSave-X.Y.Z.zip` na página de [Releases](../../releases) e extraia a pasta.
-2. Abra o `AcheMeuSave.exe`.
+1. Baixe o **`AcheMeuSave-Setup-X.Y.Z.exe`** na página de [Releases](../../releases) e instale (não pede administrador). Se preferir a versão portátil, baixe o `AcheMeuSave-X.Y.Z.zip`, extraia e abra o `AcheMeuSave.exe`.
+2. Abra o **Ache meu Save** pelo Menu Iniciar.
 3. Em **Modo de backup**, digite o nome do jogo (ou o AppID da Steam) e clique em **Procurar este jogo**, ou em **Verificar todos os jogos do PC**.
 4. Selecione o resultado e clique em **Fazer backup**. Para voltar o save, use o **Modo de restauração**.
 

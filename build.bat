@@ -45,6 +45,7 @@ python -m PyInstaller --noconfirm --onedir --windowed --noupx --name AcheMeuSave
   --collect-all customtkinter ^
   --hidden-import pystray._win32 --hidden-import yaml --hidden-import idiomas ^
   --add-data "manifesto_embutido.json;." ^
+  --icon icone.ico --add-data "icone.ico;." ^
   savefinder_gui.pyw
 if errorlevel 1 (
     echo [ERRO] A compilacao falhou.
@@ -53,8 +54,8 @@ if errorlevel 1 (
 
 echo.
 echo Pronto! O programa esta em: dist\AcheMeuSave\AcheMeuSave.exe
-echo Para distribuir, compacte a pasta dist\AcheMeuSave em AcheMeuSave-VERSAO.zip e assine:
-echo   python ferramentas_release.py assinar AcheMeuSave-VERSAO.zip
+echo Para preparar a release (zip + assinatura + instalador + sha256), rode na mesma pasta:
+echo   python ferramentas_release.py preparar    (ou a opcao 4 do menu)
 
 :fim
 echo.

@@ -66,10 +66,11 @@ SETTINGS_FILE = os.path.join(app_root(), "configuracoes.json")
 CUSTOM_FILE = os.path.join(app_root(), "jogos_personalizados.json")
 APP_NAME = "Ache meu Save"  # nome provisório; igual em todos os idiomas (não é traduzido)
 APP_SLUG = "AcheMeuSave"   # nome sem espaços: .exe, pasta de distribuição e entrada de inicialização do Windows
-APP_VERSION = "1.0.6"
+APP_VERSION = "1.0.7"
 CHAVE_PUBLICA_UPDATE = "10cdec9a2433ef33fd5baf4455fc835c5bf42df6f27b454ed3b17fe8498fe769"  # chave pública Ed25519 (64 caracteres hex) que assina as releases; veja ferramentas_release.py
 GITHUB_REPO = "IgorLimaZ/AcheMeuSave"  # "usuario/repositorio" da página do projeto no GitHub; vazio = atualização do programa desligada
 EMBEDDED_NAME = "manifesto_embutido.json"  # manifesto que vai junto com o programa (somente leitura)
+ICONE_NOME = "icone.ico"                   # ícone do programa (janela, bandeja, instalador)
 INDEX_VERSION = 2  # muda quando o formato do índice do manifesto muda (força baixar de novo)
 
 MANIFEST_URL = (
@@ -1049,6 +1050,15 @@ def _read_index_file(path):
     except Exception:
         return []
     return data if isinstance(data, list) else []
+
+
+def caminho_icone():
+    """Caminho do icone.ico (dentro do .exe ou ao lado do programa); '' se não existir."""
+    pastas = [getattr(sys, "_MEIPASS", None), app_root(), os.path.dirname(os.path.abspath(__file__))]
+    for p in pastas:
+        if p and os.path.isfile(os.path.join(p, ICONE_NOME)):
+            return os.path.join(p, ICONE_NOME)
+    return ""
 
 
 def _embedded_candidates():
@@ -2637,6 +2647,164 @@ def definir_iniciar_com_windows(ativo):
 
 
 # --------------------------------------------------------------------------- #
+# Instalação (feita pelo instalador.py) e desinstalação
+# --------------------------------------------------------------------------- #
+_RE_CHAVE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+
+
+def info_instalacao(pasta=None):
+    """Conteúdo do instalacao.json da pasta (None se esta cópia não foi instalada pelo instalador)."""
+    try:
+        with open(os.path.join(pasta or app_root(), INSTALL_INFO), encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def sincronizar_versao_instalada():
+    """Depois de atualizar pelo botão, corrige a versão mostrada em Aplicativos instalados."""
+    info = info_instalacao()
+    if not info or info.get("versao") == APP_VERSION or not getattr(sys, "frozen", False):
+        return False
+    chave = str(info.get("chave_registro") or "")
+    if not _RE_CHAVE.match(chave):
+        return False
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY + "\\" + chave, 0, winreg.KEY_SET_VALUE) as k:
+            winreg.SetValueEx(k, "DisplayVersion", 0, winreg.REG_SZ, APP_VERSION)
+        info["versao"] = APP_VERSION
+        arq = os.path.join(app_root(), INSTALL_INFO)
+        Path(arq + ".tmp").write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(arq + ".tmp", arq)
+        log_info(f"versão instalada atualizada para {APP_VERSION}")
+        return True
+    except (ImportError, OSError) as e:
+        log_error(f"não consegui atualizar a versão em Aplicativos instalados: {e}")
+        return False
+
+
+def processos_do_exe(exe, ignorar_pid=None):
+    """Quantos processos estão rodando ESTE .exe (pelo caminho). -1 se não deu para saber."""
+    if os.name != "nt":
+        return 0
+    import base64
+    q = lambda t: "'" + str(t).replace("'", "''") + "'"
+    script = (f"@(Get-Process -ErrorAction SilentlyContinue | Where-Object {{ $_.Path -eq {q(os.path.abspath(exe))}"
+              + (f" -and $_.Id -ne {int(ignorar_pid)}" if ignorar_pid else "") + " }).Count")
+    try:
+        r = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand",
+                            base64.b64encode(script.encode("utf-16-le")).decode("ascii")],
+                           creationflags=NO_WINDOW, capture_output=True, text=True, timeout=30)
+        return int((r.stdout or "").strip().splitlines()[-1])
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        return -1
+
+
+def _item_simples(nome):
+    """Só aceita nomes diretos da pasta do programa (sem barras, dois-pontos ou "..")."""
+    nome = str(nome or "")
+    return bool(nome) and nome not in (".", "..") and not re.search(r'[\\/:*?"<>|]', nome) \
+        and nome not in USER_FILES and nome != BACKUP_DIR_NAME and nome != INSTALL_INFO
+
+
+def apagar_backups(pasta):
+    """Apaga só as pastas de jogos que têm backups.json (as que o programa criou) e a pasta, se ficar vazia."""
+    apagadas = 0
+    try:
+        nomes = os.listdir(pasta)
+    except OSError:
+        return 0
+    for n in nomes:
+        p = os.path.join(pasta, n)
+        if os.path.isdir(p) and not os.path.islink(p) and os.path.isfile(os.path.join(p, "backups.json")):
+            shutil.rmtree(p, ignore_errors=True)
+            apagadas += 1
+    try:
+        os.rmdir(pasta)
+    except OSError:
+        pass
+    return apagadas
+
+
+def montar_script_desinstalacao(pasta, itens, apagar_dados, pid):
+    """Texto do .bat que espera o desinstalador fechar e apaga os arquivos do programa (e se pedido, os dados)."""
+    q = lambda p: f'"{_bat_q(p)}"'
+    L = ["@echo off", "chcp 65001 >nul", "set /a N=0", ":espera",
+         f'tasklist /FI "PID eq {pid}" /FO CSV /NH > "%TEMP%\\{APP_SLUG}-desinstalar-pid.txt" 2>nul',
+         f'find ",""{pid}"","  "%TEMP%\\{APP_SLUG}-desinstalar-pid.txt" >nul 2>nul',
+         "if errorlevel 1 goto pronto", "set /a N+=1", "if %N% GEQ 60 goto pronto",
+         "timeout /t 1 /nobreak >nul", "goto espera", ":pronto", "timeout /t 1 /nobreak >nul",
+         f'del /f /q "%TEMP%\\{APP_SLUG}-desinstalar-pid.txt" >nul 2>nul']
+    for n in itens:
+        alvo = os.path.join(pasta, n)
+        # pasta: o rmdir apaga; arquivo: o rmdir falha em silêncio e o del apaga
+        L += [f"rmdir /s /q {q(alvo)} >nul 2>nul", f"del /f /q {q(alvo)} >nul 2>nul"]
+    extras = [INSTALL_INFO] + (list(USER_FILES) + [f + ".tmp" for f in USER_FILES] if apagar_dados else [])
+    for n in extras:
+        L.append(f"del /f /q {q(os.path.join(pasta, n))} >nul 2>nul")
+    L += [f"rd {q(os.path.join(pasta, BACKUP_DIR_NAME))} >nul 2>nul", f"rd {q(pasta)} >nul 2>nul",
+          '(goto) 2>nul & del /f /q "%~f0"']
+    return "\r\n".join(L) + "\r\n"
+
+
+def desinstalar(pasta=None, apagar_dados=False):
+    """
+    Remove atalhos, a entrada em Aplicativos instalados e a inicialização com o Windows; com apagar_dados também os
+    backups (só as pastas que o programa criou) e as configurações. Os arquivos do programa são apagados por um .bat
+    depois que este processo fecha. O chamador precisa FECHAR o programa em seguida.
+    """
+    if os.name != "nt":
+        raise RuntimeError(T("isso só funciona no Windows"))
+    pasta = os.path.abspath(pasta or app_root())
+    info = info_instalacao(pasta)
+    if not info:
+        raise RuntimeError(T("Esta cópia não foi instalada pelo instalador. Para removê-la, basta apagar a pasta {0}.", pasta))
+    pasta_bk = ""
+    if apagar_dados:
+        try:
+            with open(os.path.join(pasta, "configuracoes.json"), encoding="utf-8") as f:
+                pasta_bk = str(json.load(f).get("pasta_backups") or "").strip()
+        except (OSError, ValueError, AttributeError):
+            pasta_bk = ""
+        pasta_bk = pasta_bk or os.path.join(pasta, BACKUP_DIR_NAME)
+    for lnk in info.get("atalhos", []):
+        lnk = str(lnk)
+        if lnk.lower().endswith(".lnk") and os.path.isfile(lnk):
+            try:
+                os.remove(lnk)
+            except OSError as e:
+                log_error(f"atalho {lnk}: {e}")
+    chave = str(info.get("chave_registro") or "")
+    if _RE_CHAVE.match(chave):
+        try:
+            import winreg
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY + "\\" + chave)
+        except (ImportError, OSError):
+            pass
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
+            cmd = str(winreg.QueryValueEx(k, RUN_NAME)[0])
+        if os.path.normcase(pasta) in os.path.normcase(cmd):
+            definir_iniciar_com_windows(False)
+    except (ImportError, OSError):
+        pass
+    if apagar_dados:
+        n = apagar_backups(pasta_bk)
+        log_info(f"desinstalação: {n} pasta(s) de backup apagada(s) em {pasta_bk}")
+    itens = [n for n in info.get("arquivos", []) if _item_simples(n)]
+    logging.shutdown()  # solta o savefinder.log para o .bat poder apagá-lo
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    bat = CACHE_DIR / "desinstalar.bat"
+    bat.write_text(montar_script_desinstalacao(pasta, itens, apagar_dados, os.getpid()), encoding="utf-8", newline="")
+    subprocess.Popen(["cmd.exe", "/c", str(bat)], creationflags=NO_WINDOW | 0x00000200,
+                     close_fds=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return True
+
+
+# --------------------------------------------------------------------------- #
 # Diagnóstico e autoteste
 # --------------------------------------------------------------------------- #
 def _gravavel(pasta):
@@ -2655,8 +2823,10 @@ def _gravavel(pasta):
 # Atualização do próprio programa (GitHub Releases)
 # --------------------------------------------------------------------------- #
 UPDATE_DIR = CACHE_DIR / "atualizacao"
-CODE_FILES = ("savefinder.py", "savefinder_gui.pyw", "idiomas.py", EMBEDDED_NAME)  # o que a versão em Python substitui
+CODE_FILES = ("savefinder.py", "savefinder_gui.pyw", "idiomas.py", EMBEDDED_NAME, ICONE_NOME)  # o que a versão em Python substitui
 USER_FILES = ("configuracoes.json", "jogos_personalizados.json", "savefinder.log")  # nunca são tocados
+INSTALL_INFO = "instalacao.json"  # criado pelo instalador: o que foi instalado (para desinstalar e atualizar a versão)
+UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
 UPDATE_HOSTS = ("api.github.com", "github.com", "codeload.github.com")
 
 

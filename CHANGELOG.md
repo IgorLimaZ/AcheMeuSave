@@ -3,6 +3,13 @@
 Todas as mudanças de cada versão do Ache meu Save. A versão mais nova fica no topo.
 Os arquivos de cada versão ficam na página de [Releases](../../releases).
 
+## 1.0.7
+
+- **Instalador** (`AcheMeuSave-Setup-X.Y.Z.exe`), feito com as mesmas ferramentas do programa: instala só para o seu usuário (sem pedir administrador), deixa escolher a pasta do programa e **onde guardar os backups** (padrão: Área de Trabalho\Meus Saves), cria atalhos e registra o programa em Aplicativos instalados. Confere a assinatura digital antes de instalar.
+- **Desinstalação** pelo Windows: remove o programa, os atalhos e a entrada em Aplicativos instalados, e pergunta se você quer manter os backups e as configurações (Sim mantém; para apagar é preciso confirmar).
+- A versão portátil (.zip) continua disponível, e o botão de atualizar funciona nas duas.
+- **Ícone novo**: um videogame portátil em forma de disquete, com uma lupa e um coração na tela. Aparece no programa, na bandeja, no instalador e nos atalhos.
+
 ## 1.0.6
 
 - **Jogos com vários caminhos agrupados** no Modo de backup: o jogo aparece numa linha só (com o total de caminhos, o tamanho somado e a data mais recente). Clicando na setinha, os caminhos aparecem logo abaixo, com o nome do jogo recuado.
