@@ -150,6 +150,9 @@ class App(ctk.CTk):
         self.grupos = {}          # id da linha-mãe (jogo com vários caminhos) -> ids das linhas de cada caminho
         self.cancel_event = threading.Event()
         self.backup_busy = False
+        self.fila_auto = []       # backups automáticos que chegaram durante outro backup: (jogo, tipo), em ordem
+        self._aviso_pendente = None  # aviso de versão nova guardado até a janela aparecer (iniciado na bandeja)
+        self._update_confirmado = False
         self.cfg = savefinder.load_settings()
         self.vigia = None
         self.custom_paths = []    # caminhos do jogo personalizado em edição
@@ -412,8 +415,125 @@ class App(ctk.CTk):
     # ------------------------------------------------------ inicialização
     def _startup(self):
         """Prepara o manifesto (nomes para sugestões e verificação geral)."""
+        self._avisar_problemas_leitura()
         install = self._ask_install_yaml()
         threading.Thread(target=self._load_manifest, args=(install,), daemon=True).start()
+        self.after(4000, self._verificar_versao_ao_abrir)
+
+    def _avisar_problemas_leitura(self):
+        """Avisa (uma vez) se configurações ou jogos personalizados não puderam ser lidos ao abrir."""
+        for arquivo, tipo, copia in list(savefinder.PROBLEMAS_LEITURA):
+            nome = os.path.basename(arquivo)
+            if tipo == "bloqueado":
+                messagebox.showwarning(APP_NAME, T('Não consegui ler o arquivo {0}: ele está bloqueado por outro programa (antivírus, OneDrive...).\n\nPara não apagar o que está nele, nada será salvo por cima dele até você fechar e abrir o programa de novo.', nome))
+            else:
+                messagebox.showwarning(APP_NAME, T('O arquivo {0} estava danificado e não pôde ser lido. O programa usará os valores padrão.\n\nUma cópia do arquivo antigo foi guardada em:\n{1}', nome, copia or T("(não consegui guardar a cópia)")))
+        savefinder.PROBLEMAS_LEITURA.clear()
+
+    # ------------------------------------------------ aviso de versão nova ao abrir
+    def _verificar_versao_ao_abrir(self):
+        if not savefinder.GITHUB_REPO:
+            return
+        simular = ""
+        if "--simular-versao" in sys.argv and sys.argv.index("--simular-versao") + 1 < len(sys.argv):
+            simular = sys.argv[sys.argv.index("--simular-versao") + 1]
+
+        def trabalho():
+            if simular:
+                info = {"estado": "nova", "versao": simular, "atual": savefinder.APP_VERSION,
+                        "pagina": savefinder.url_projeto() + "/releases", "simulado": True}
+            else:
+                try:
+                    info = savefinder.check_update()
+                except Exception:  # noqa: BLE001
+                    savefinder.log_error("verificação de versão ao abrir falhou", exc=True)
+                    return
+            self.q.put(("callback", lambda: self._talvez_avisar_versao(info)))
+        threading.Thread(target=trabalho, daemon=True).start()
+
+    def _deve_avisar(self, info):
+        """True se há versão mais nova que esta e o usuário não pediu para ignorar essa (ou uma mais nova)."""
+        versao = str(info.get("versao") or "")
+        if not versao or savefinder._version_tuple(versao) <= savefinder._version_tuple(savefinder.APP_VERSION):
+            return False
+        # no .exe só avisa quando dá para instalar; pelo código-fonte, "Atualizar agora" abre a página da versão
+        if info.get("estado") != "nova" and getattr(sys, "frozen", False):
+            return False
+        ignorada = str(self.cfg.get("ignorar_versao") or "")
+        return not (ignorada and savefinder._version_tuple(versao) <= savefinder._version_tuple(ignorada))
+
+    def _talvez_avisar_versao(self, info):
+        if not self._deve_avisar(info):
+            return
+        if self.state() == "withdrawn":  # iniciado escondido na bandeja: avisa e mostra quando a janela abrir
+            self._aviso_pendente = info
+            self._notify(T("Nova versão disponível"), T("A versão {0} está disponível. Abra o programa para atualizar.", info["versao"]))
+            return
+        self._janela_versao(info)
+
+    def _janela_versao(self, info):
+        versao = info["versao"]
+        win = ctk.CTkToplevel(self)
+        win.title(T("Nova versão disponível"))
+        win.configure(fg_color=BG)
+        win.resizable(False, False)
+        win.transient(self)
+        ignorar = tk.BooleanVar(value=False)
+        corpo = ctk.CTkFrame(win, fg_color="transparent")
+        corpo.pack(fill="both", expand=True, padx=24, pady=(20, 8))
+        ctk.CTkLabel(corpo, text=T("A versão {0} do {1} está disponível.", versao, APP_NAME), text_color=TEXT,
+                     font=ctk.CTkFont(family="Segoe UI", size=17, weight="bold"), anchor="w", justify="left").pack(fill="x")
+        ctk.CTkLabel(corpo, text=T("Você usa a versão {0}.", savefinder.APP_VERSION), text_color=MUTED,
+                     font=self.f_normal, anchor="w").pack(fill="x", pady=(4, 0))
+        if info.get("pagina"):
+            ctk.CTkButton(corpo, text=T("Ver as novidades"), fg_color="transparent", hover_color=BG,
+                          text_color="#4ea1ff", font=self.f_normal, anchor="w", width=10, height=26,
+                          command=lambda: self._abrir_url(info["pagina"])).pack(anchor="w", pady=(6, 0))
+        ctk.CTkCheckBox(corpo, text=T("Não avisar de novo sobre a versão {0}", versao), variable=ignorar,
+                        checkbox_width=22, checkbox_height=22, corner_radius=6, border_width=2, border_color=CHECK_BORDER,
+                        fg_color="#2f7be0", hover_color="#3d8bf0", text_color=TEXT, font=self.f_normal).pack(anchor="w", pady=(14, 0))
+        barra = ctk.CTkFrame(win, fg_color="transparent")
+        barra.pack(fill="x", padx=24, pady=(10, 20))
+
+        def manter():
+            if ignorar.get():
+                self.cfg["ignorar_versao"] = versao
+                savefinder.save_settings(self.cfg)
+                self.var_status.set(T("Certo: você só será avisado quando sair uma versão mais nova que a {0}.", versao))
+            win.destroy()
+
+        def atualizar():
+            win.destroy()
+            if info.get("simulado"):
+                messagebox.showinfo(APP_NAME, T("Simulação: aqui o programa baixaria e instalaria a versão {0}.", versao))
+                return
+            if not getattr(sys, "frozen", False):  # pelo código-fonte não há instalador: abre a página da versão
+                self._abrir_url(info.get("pagina") or savefinder.url_projeto())
+                return
+            self._atualizar_quando_livre()
+
+        self._button(barra, T("Atualizar agora"), atualizar).pack(side="right")
+        self._button(barra, T("Manter versão atual"), manter, kind=2).pack(side="right", padx=(0, 10))
+        win.protocol("WM_DELETE_WINDOW", manter)  # fechar no X = manter (respeitando a caixinha)
+        win.after(50, lambda: (win.lift(), win.focus_force()))
+        self._janela_aviso = win
+        return win
+
+    def _atualizar_quando_livre(self):
+        """Começa a atualização assim que o programa terminar o que está fazendo (busca, verificação...)."""
+        if self.busy:
+            self.var_status.set(T("A atualização começa assim que a tarefa atual terminar..."))
+            self.after(1000, self._atualizar_quando_livre)
+            return
+        self._update_confirmado = True
+        self._check_program_update()
+
+    def _abrir_url(self, url):
+        try:
+            import webbrowser
+            webbrowser.open(url)
+        except Exception as e:  # noqa: BLE001
+            messagebox.showerror(APP_NAME, T("Não consegui abrir o navegador: {0}", e))
 
     def _ask_install_yaml(self):
         if getattr(sys, "frozen", False):
@@ -658,6 +778,7 @@ class App(ctk.CTk):
 
     def _on_program_update_done(self, info):
         self._finish()
+        self._update_confirmado = False
         est = info["estado"]
         if est == "em_dia":
             self.var_status.set(T('Você já está com a versão mais recente ({0}).', savefinder.APP_VERSION))
@@ -678,9 +799,11 @@ class App(ctk.CTk):
                   else T("\n\nAviso: este programa não tem chave para conferir a assinatura digital; só o SHA-256 foi conferido."))
         self.var_status.set(T('Versão {0} baixada.', info['versao']))
         if not ok:
+            self._update_confirmado = False
             messagebox.showwarning(APP_NAME, T('A versão {0} foi baixada, mas não posso instalar sozinho:\n{1}{2}', info['versao'], motivo, notas))
             return
-        if not messagebox.askyesno(
+        confirmado, self._update_confirmado = self._update_confirmado, False
+        if not confirmado and not messagebox.askyesno(
                 APP_NAME,
                 T('A versão {0} foi baixada (você usa a {1}).{2}\n\nDeseja instalar agora?\n\nPara instalar, o programa precisa ser fechado. Ele será aberto de novo sozinho depois da atualização. Seus backups e configurações não são alterados.', info['versao'], savefinder.APP_VERSION, notas)):
             self.var_status.set(T('Versão {0} baixada; instalação adiada. Clique em "Novas versões" para instalar depois.', info['versao']))
@@ -999,8 +1122,7 @@ class App(ctk.CTk):
                         self._restore_refresh()
                 elif kind == "backup_done":
                     ok, erros, base, njogos, auto = val
-                    self.backup_busy = False
-                    self.btn_backup.configure(state="normal")
+                    self._liberar_backup()
                     if ok:
                         self._atualizar_coluna_backup()
                     if ok and not erros and auto:
@@ -1363,6 +1485,7 @@ class App(ctk.CTk):
         self.var_bandeja = tk.BooleanVar(value=False)
         self.var_iniciar = tk.BooleanVar(value=False)
         checkbox(8, T("Continuar rodando na bandeja do Windows ao fechar a janela"), self.var_bandeja)
+        self.var_bandeja.trace_add("write", lambda *_: self._bandeja_mudou())
         checkbox(9, T("Iniciar com o Windows (abre escondido na bandeja, se a opção acima estiver ligada)"), self.var_iniciar)
 
         titulo(10, T("Backups automáticos"))
@@ -2117,6 +2240,14 @@ class App(ctk.CTk):
 
     def _worker_prepare(self, items, pastas, auto):
         tamanhos, iguais, aprox = {}, {}, False
+        if auto == "periódico":
+            # o jogo está aberto e pode estar gravando agora: espera o save parar de mudar
+            self.q.put(("status", T("Backup periódico: esperando o jogo terminar de gravar...")))
+            if not savefinder.esperar_save_estavel([it[2] for it in items]):
+                savefinder.log_info(f"backup periódico adiado: o save de {items[0][0]} não parou de mudar")
+                self.q.put(("callback", lambda: (self._liberar_backup(), self.var_status.set(
+                    T("Backup periódico adiado: o jogo ainda estava gravando. Tento de novo no próximo intervalo.")))))
+                return
         try:
             por_jogo = {}
             for it in items:
@@ -2133,8 +2264,7 @@ class App(ctk.CTk):
         items, pastas, auto, tamanhos, aprox, iguais = val
 
         def terminar(msg):
-            self.backup_busy = False
-            self.btn_backup.configure(state="normal")
+            self._liberar_backup()
             self.var_status.set(msg)
 
         # 1) o save parece o mesmo dos backups anteriores?
@@ -2225,7 +2355,27 @@ class App(ctk.CTk):
             )
             self.vigia.start()
 
+    def _liberar_backup(self):
+        """Fim de um backup (feito, pulado ou cancelado): libera o botão e começa o próximo automático da fila."""
+        self.backup_busy = False
+        self.btn_backup.configure(state="normal")
+        if self.fila_auto:
+            self.after(300, self._proximo_auto)
+
+    def _proximo_auto(self):
+        if self.backup_busy or not self.fila_auto:
+            return
+        g, tipo = self.fila_auto.pop(0)
+        self._auto_backup(g, tipo)
+
     def _auto_backup(self, g, tipo="ao fechar"):
+        if self.backup_busy:
+            # outro backup em andamento: entra na fila (um pedido por jogo e tipo) em vez de ser descartado
+            chave = (g.get("jogo"), str(g.get("appid") or ""), tipo)
+            if not any((x[0].get("jogo"), str(x[0].get("appid") or ""), x[1]) == chave for x in self.fila_auto):
+                self.fila_auto.append((g, tipo))
+                savefinder.log_info(f"backup automático ({tipo}) de {g.get('jogo')} na fila: outro backup em andamento")
+            return
         items = [(g["jogo"], g.get("appid", ""), p) for p in g.get("caminhos", []) if savefinder.is_reg(p) or os.path.exists(savefinder.lp(p))]
         if not items:
             savefinder.log_info(f"backup automático: nenhum caminho de {g['jogo']} existe mais")
@@ -2279,8 +2429,29 @@ class App(ctk.CTk):
         self.deiconify()
         self.lift()
         self.focus_force()
+        if self._aviso_pendente:
+            info, self._aviso_pendente = self._aviso_pendente, None
+            self.after(400, lambda: self._deve_avisar(info) and self._janela_versao(info))
 
     # ------------------------------------------------------ bandeja do sistema
+    def _bandeja_mudou(self):
+        """A caixinha da bandeja vale na hora (sem precisar de "Salvar configurações")."""
+        quer = bool(self.var_bandeja.get())
+        if quer == bool(self.cfg.get("bandeja")):
+            return  # carregando as configurações, ou nada mudou
+        if quer and not self._start_tray():
+            if not getattr(sys, "frozen", False) and not self._tray_deps_ok():
+                return  # pelo Python sem pystray: "Salvar configurações" oferece instalar
+            self.var_bandeja.set(False)
+            messagebox.showwarning(APP_NAME, T("Não consegui criar o ícone da bandeja; a opção foi desligada. Detalhes no savefinder.log."))
+            return
+        if not quer:
+            self._stop_tray()
+        self.cfg["bandeja"] = quer
+        savefinder.save_settings(self.cfg)
+        self.var_status.set(T("Bandeja ligada: fechar a janela deixa o programa rodando perto do relógio.") if quer
+                            else T("Bandeja desligada: fechar a janela encerra o programa."))
+
     def _tray_deps_ok(self):
         try:
             import pystray  # noqa: F401
@@ -2409,8 +2580,24 @@ def desinstalar_interativo(argv):
         root.destroy()
 
 
-if __name__ == "__main__":
+def main():
     if "--desinstalar" in sys.argv:
         desinstalar_interativo(sys.argv[1:])
-    else:
-        App().mainloop()
+        return
+    instancia = savefinder.InstanciaUnica()
+    if not instancia.adquirir():
+        # já existe uma cópia aberta (talvez escondida na bandeja): pede para ela aparecer e sai.
+        # Aberto pelo Windows na inicialização (--bandeja), só sai sem mostrar nada.
+        if "--bandeja" not in sys.argv:
+            instancia.pedir_para_mostrar()
+        return
+    app = App()
+    instancia.esperar_pedidos(lambda: app.q.put(("tray", "abrir")))
+    try:
+        app.mainloop()
+    finally:
+        instancia.liberar()
+
+
+if __name__ == "__main__":
+    main()

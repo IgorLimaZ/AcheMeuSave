@@ -109,6 +109,10 @@ Dê duplo clique no `build.bat` (precisa de Python e internet). O resultado fica
 ### Atualizando
 Em **Configurações**, o botão **Novas versões** procura uma versão nova, baixa e pergunta se você quer instalar. Veja [a seção 7](#pt-7).
 
+Ao abrir, o programa também confere sozinho se há uma versão nova. Se houver, aparece um aviso com **Atualizar agora** e **Manter versão atual**. Marcando **Não avisar de novo sobre a versão X** e clicando em **Manter versão atual**, o aviso só volta quando sair uma versão ainda mais nova. O botão **Novas versões** continua funcionando a qualquer momento.
+
+O programa abre uma vez só: se ele já estiver aberto (inclusive escondido na bandeja), abrir de novo só traz a janela para a frente.
+
 
 [⬆ Voltar ao sumário](#sumario)
 
@@ -474,6 +478,10 @@ Double-click `build.bat` (needs Python and internet). The result is in `dist\Ach
 ### Updating
 In **Settings**, the **New versions** button looks for a new version, downloads it and asks whether you want to install it. See [section 7](#en-7).
 
+When it opens, the program also checks for a new version by itself. If there is one, a notice appears with **Update now** and **Keep current version**. If you tick **Do not remind me about version X** and click **Keep current version**, the notice only comes back when an even newer version is released. The **New versions** button keeps working at any time.
+
+The program opens only once: if it is already open (even hidden in the tray), opening it again just brings the window to the front.
+
 
 [⬆ Back to the index](#sumario)
 
@@ -838,6 +846,10 @@ Haz doble clic en `build.bat` (necesita Python e internet). El resultado queda e
 
 ### Actualizar
 En **Configuración**, el botón **Nuevas versiones** busca una versión nueva, la descarga y pregunta si quieres instalarla. Consulta la [sección 7](#es-7).
+
+Al abrirse, el programa también comprueba solo si hay una versión nueva. Si la hay, aparece un aviso con **Actualizar ahora** y **Mantener versión actual**. Si marcas **No volver a avisar de la versión X** y haces clic en **Mantener versión actual**, el aviso solo vuelve cuando salga una versión todavía más nueva. El botón **Nuevas versiones** sigue funcionando en cualquier momento.
+
+El programa se abre una sola vez: si ya está abierto (incluso oculto en la bandeja), abrirlo de nuevo solo trae la ventana al frente.
 
 
 [⬆ Volver al índice](#sumario)

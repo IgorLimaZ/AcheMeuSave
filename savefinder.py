@@ -66,7 +66,7 @@ SETTINGS_FILE = os.path.join(app_root(), "configuracoes.json")
 CUSTOM_FILE = os.path.join(app_root(), "jogos_personalizados.json")
 APP_NAME = "Ache meu Save"  # nome provisório; igual em todos os idiomas (não é traduzido)
 APP_SLUG = "AcheMeuSave"   # nome sem espaços: .exe, pasta de distribuição e entrada de inicialização do Windows
-APP_VERSION = "1.0.7"
+APP_VERSION = "1.0.8"
 CHAVE_PUBLICA_UPDATE = "10cdec9a2433ef33fd5baf4455fc835c5bf42df6f27b454ed3b17fe8498fe769"  # chave pública Ed25519 (64 caracteres hex) que assina as releases; veja ferramentas_release.py
 GITHUB_REPO = "IgorLimaZ/AcheMeuSave"  # "usuario/repositorio" da página do projeto no GitHub; vazio = atualização do programa desligada
 EMBEDDED_NAME = "manifesto_embutido.json"  # manifesto que vai junto com o programa (somente leitura)
@@ -166,41 +166,116 @@ DEFAULT_SETTINGS = {
     "periodico_ativo": False,        # backup periódico enquanto um jogo escolhido está aberto
     "intervalo_min": 15,             # de quantos em quantos minutos
     "idioma": "pt-BR",               # idioma da interface: pt-BR (padrão), en, es
+    "ignorar_versao": "",            # versão nova que o usuário pediu para não ser avisado de novo
 }
+
+
+# Leitura segura: um arquivo que existe mas não pôde ser lido NUNCA é sobrescrito por uma lista/config "vazia".
+#  - bloqueado (antivírus, OneDrive, outro programa): tenta de novo; se continuar, nada é salvo por cima nesta sessão.
+#  - conteúdo inválido: guarda uma cópia "<nome>.corrompido-<data>" e só então permite salvar de novo.
+PROBLEMAS_LEITURA = []      # [(arquivo, "bloqueado" | "corrompido", cópia_ou_"")], para a interface avisar
+_ARQ_BLOQUEADO = set()      # arquivos cuja última leitura falhou por bloqueio: não salvar por cima
+
+
+def _ler_json_seguro(arquivo, tipo_esperado, tentativas=4, espera=0.4):
+    """
+    Retorna (dados, situacao): situacao = "ok" | "ausente" | "bloqueado" | "corrompido".
+    "corrompido" guarda uma cópia do arquivo ruim antes de devolver.
+    """
+    if not os.path.exists(arquivo):
+        _ARQ_BLOQUEADO.discard(arquivo)
+        return None, "ausente"
+    texto = None
+    for i in range(tentativas):
+        try:
+            texto = Path(arquivo).read_text(encoding="utf-8-sig")
+            break
+        except FileNotFoundError:
+            _ARQ_BLOQUEADO.discard(arquivo)
+            return None, "ausente"
+        except (OSError, UnicodeDecodeError) as e:
+            if isinstance(e, UnicodeDecodeError):
+                break
+            if i == tentativas - 1:
+                log_error(f"não consegui ler {os.path.basename(arquivo)} (bloqueado?): {e}")
+                _ARQ_BLOQUEADO.add(arquivo)
+                _anotar_problema(arquivo, "bloqueado", "")
+                return None, "bloqueado"
+            time.sleep(espera)
+    try:
+        if texto is None:
+            raise ValueError("texto ilegível")
+        dados = json.loads(texto)
+        if not isinstance(dados, tipo_esperado):
+            raise ValueError("formato inesperado")
+    except ValueError as e:
+        copia = f"{arquivo}.corrompido-{datetime.now():%Y-%m-%d_%H-%M-%S}"
+        try:
+            shutil.copy2(arquivo, copia)
+        except OSError:
+            copia = ""
+        log_error(f"{os.path.basename(arquivo)} inválido ({e}); cópia guardada em {copia or '(não consegui copiar)'}")
+        _ARQ_BLOQUEADO.discard(arquivo)
+        _anotar_problema(arquivo, "corrompido", copia)
+        return None, "corrompido"
+    _ARQ_BLOQUEADO.discard(arquivo)
+    return dados, "ok"
+
+
+def _anotar_problema(arquivo, tipo, copia):
+    if not any(p[0] == arquivo and p[1] == tipo for p in PROBLEMAS_LEITURA):
+        PROBLEMAS_LEITURA.append((arquivo, tipo, copia))
+
+
+def _pode_gravar(arquivo):
+    """Só grava se a última leitura não falhou por bloqueio (senão apagaria dados que não chegamos a ler)."""
+    if arquivo not in _ARQ_BLOQUEADO:
+        return True
+    _dados, sit = _ler_json_seguro(arquivo, (dict, list), tentativas=2)
+    if sit in ("ausente", "corrompido"):
+        return True
+    # o arquivo voltou a ser legível (ou continua bloqueado): o que está na memória veio de uma leitura que falhou
+    log_error(f"não salvei {os.path.basename(arquivo)}: ele não foi lido nesta sessão e eu apagaria o que já existe")
+    _ARQ_BLOQUEADO.add(arquivo)
+    return False
+
+
+def _gravar_json(arquivo, dados):
+    tmp = Path(arquivo + ".tmp")
+    tmp.write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, arquivo)
 
 
 def load_settings():
     d = dict(DEFAULT_SETTINGS)
-    try:
-        d.update(json.loads(Path(SETTINGS_FILE).read_text(encoding="utf-8")))
-    except Exception:
-        pass
+    dados, _sit = _ler_json_seguro(SETTINGS_FILE, dict)
+    if dados:
+        d.update(dados)
     return d
 
 
 def save_settings(d):
+    if not _pode_gravar(SETTINGS_FILE):
+        return False
     try:
-        tmp = Path(SETTINGS_FILE + ".tmp")
-        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, SETTINGS_FILE)
+        _gravar_json(SETTINGS_FILE, d)
+        return True
     except OSError as e:
         log_error(f"não consegui salvar as configurações: {e}")
+        return False
 
 
 def load_custom_games():
     """Jogos cadastrados à mão: [{name, appid, paths}]."""
-    try:
-        data = json.loads(Path(CUSTOM_FILE).read_text(encoding="utf-8"))
-        return [g for g in data if isinstance(g, dict) and g.get("name")]
-    except Exception:
-        return []
+    dados, _sit = _ler_json_seguro(CUSTOM_FILE, list)
+    return [g for g in (dados or []) if isinstance(g, dict) and g.get("name")]
 
 
 def save_custom_games(lista):
+    if not _pode_gravar(CUSTOM_FILE):
+        return False
     try:
-        tmp = Path(CUSTOM_FILE + ".tmp")
-        tmp.write_text(json.dumps(lista, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, CUSTOM_FILE)
+        _gravar_json(CUSTOM_FILE, lista)
         return True
     except OSError as e:
         log_error(f"não consegui salvar os jogos personalizados: {e}")
@@ -2531,6 +2606,118 @@ def launchers_abertos(procs=None):
     """Nomes das lojas/launchers que estão abertos agora (a nuvem deles pode sobrescrever um save restaurado)."""
     procs = processos_em_execucao() if procs is None else procs
     return sorted({LAUNCHERS[os.path.basename(x)] for x in procs if os.path.basename(x) in LAUNCHERS})
+
+
+def esperar_save_estavel(caminhos, calma=5, maximo=90, cancelar=None, dormir=time.sleep, relogio=time.time):
+    """
+    Espera o save parar de mudar antes de um backup periódico (o jogo pode estar gravando naquele instante).
+    Estável = nada mudou entre duas olhadas seguidas E o arquivo mais novo tem pelo menos 'calma' segundos.
+    Retorna True quando estável, False se continuar mudando até 'maximo' segundos (o backup é adiado).
+    """
+    pastas = [p for p in caminhos if p and not is_reg(p)]
+    if not pastas:
+        return True
+    inicio, anterior = relogio(), None
+    while True:
+        if cancelar is not None and cancelar():
+            return False
+        try:
+            atual = [assinatura(p) for p in pastas]
+            recente = max((latest_mtime(p) or 0) for p in pastas)
+        except Exception:  # noqa: BLE001  (arquivo sumindo/sendo trocado no meio da leitura = ainda gravando)
+            atual, recente = None, relogio()
+        if atual is not None and atual == anterior and relogio() - recente >= calma:
+            return True
+        if relogio() - inicio >= maximo:
+            return False
+        anterior = atual
+        dormir(calma)
+
+
+class InstanciaUnica:
+    """
+    Garante uma só cópia do programa aberta por pasta de instalação (Windows: mutex + evento com nome).
+    A segunda cópia avisa a primeira para mostrar a janela e fecha.
+    """
+    ERRO_JA_EXISTE = 183
+
+    def __init__(self, pasta=None):
+        chave = hashlib.sha1(os.path.normcase(os.path.abspath(pasta or app_root())).encode("utf-8")).hexdigest()[:16]
+        self.nome_mutex = f"Local\\{APP_SLUG}-{chave}"
+        self.nome_evento = f"Local\\{APP_SLUG}-{chave}-mostrar"
+        self._mutex = None
+        self._evento = None
+        self._parar = threading.Event()
+
+    def _k32(self):
+        import ctypes
+        from ctypes import wintypes
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.CreateMutexW.restype = wintypes.HANDLE
+        k.CreateMutexW.argtypes = (wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR)
+        k.CreateEventW.restype = wintypes.HANDLE
+        k.CreateEventW.argtypes = (wintypes.LPVOID, wintypes.BOOL, wintypes.BOOL, wintypes.LPCWSTR)
+        k.OpenEventW.restype = wintypes.HANDLE
+        k.OpenEventW.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR)
+        k.SetEvent.argtypes = (wintypes.HANDLE,)
+        k.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+        k.WaitForSingleObject.restype = wintypes.DWORD
+        k.CloseHandle.argtypes = (wintypes.HANDLE,)
+        return ctypes, k
+
+    def adquirir(self):
+        """True se esta é a única cópia aberta (ou se não deu para saber: nunca impede o programa de abrir)."""
+        if os.name != "nt":
+            return True
+        try:
+            ctypes, k = self._k32()
+            h = k.CreateMutexW(None, False, self.nome_mutex)
+            erro = ctypes.get_last_error()
+            if not h:
+                return True
+            if erro == self.ERRO_JA_EXISTE:
+                k.CloseHandle(h)
+                return False
+            self._mutex = h
+            self._evento = k.CreateEventW(None, False, False, self.nome_evento)  # reset automático
+            return True
+        except Exception as e:  # noqa: BLE001
+            log_error(f"instância única indisponível: {e}")
+            return True
+
+    def pedir_para_mostrar(self):
+        """Chamado pela segunda cópia: pede à primeira para mostrar a janela."""
+        if os.name != "nt":
+            return False
+        try:
+            _ctypes, k = self._k32()
+            h = k.OpenEventW(0x0002, False, self.nome_evento)  # EVENT_MODIFY_STATE
+            if not h:
+                return False
+            k.SetEvent(h)
+            k.CloseHandle(h)
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+
+    def esperar_pedidos(self, ao_pedir):
+        """Na primeira cópia: chama ao_pedir() (em outra thread) sempre que outra cópia tentar abrir."""
+        if os.name != "nt" or not self._evento:
+            return
+
+        def loop():
+            _ctypes, k = self._k32()
+            while not self._parar.is_set():
+                if k.WaitForSingleObject(self._evento, 1000) == 0:  # WAIT_OBJECT_0
+                    try:
+                        ao_pedir()
+                    except Exception:  # noqa: BLE001
+                        log_error("falha ao mostrar a janela a pedido de outra cópia", exc=True)
+
+        threading.Thread(target=loop, daemon=True).start()
+
+    def liberar(self):
+        self._parar.set()
 
 
 class Vigia(threading.Thread):

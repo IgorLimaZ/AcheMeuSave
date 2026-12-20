@@ -3,6 +3,15 @@
 Todas as mudanças de cada versão do Ache meu Save. A versão mais nova fica no topo.
 Os arquivos de cada versão ficam na página de [Releases](../../releases).
 
+## 1.0.8
+
+- **Aviso de versão nova ao abrir**, com "Atualizar agora" e "Manter versão atual". A caixa "Não avisar de novo sobre a versão X" faz o aviso voltar só quando sair uma versão ainda mais nova.
+- **Backups automáticos não se perdem mais:** se um jogo vigiado fechar enquanto outro backup está em andamento (por exemplo, dois jogos fechando juntos), o backup entra numa fila em vez de ser descartado.
+- **O programa abre uma vez só:** abrir de novo com ele já aberto (inclusive na bandeja) só traz a janela para a frente. Antes, ficavam duas cópias, com backups automáticos em dobro.
+- **Configurações e jogos personalizados protegidos:** se o arquivo estiver bloqueado (antivírus, OneDrive) ou danificado ao abrir, o programa avisa e nunca grava uma versão vazia por cima. Um arquivo danificado ganha uma cópia de segurança antes.
+- **Backup periódico mais seguro:** espera o jogo terminar de gravar antes de copiar o save; se ele continuar gravando, o backup é adiado para o próximo intervalo.
+- **Bandeja:** a opção "Continuar rodando na bandeja" passa a valer assim que a caixinha é marcada, sem precisar clicar em "Salvar configurações". Antes, marcar e fechar a janela sem salvar encerrava o programa.
+
 ## 1.0.7
 
 - **Instalador** (`AcheMeuSave-Setup-X.Y.Z.exe`), feito com as mesmas ferramentas do programa: instala só para o seu usuário (sem pedir administrador), deixa escolher a pasta do programa e **onde guardar os backups** (padrão: Área de Trabalho\Meus Saves), cria atalhos e registra o programa em Aplicativos instalados. Confere a assinatura digital antes de instalar.
