@@ -627,6 +627,14 @@ EN = {
     "(não consegui guardar a cópia)": "(could not keep a copy)",
     "Ver as novidades": "See what is new",
     "Backup periódico adiado: o jogo ainda estava gravando. Tento de novo no próximo intervalo.": "Periodic backup postponed: the game was still saving. I will try again at the next interval.",
+    "Seus jogos: {0} com backup salvo ou vigiados. Para procurar outros, use \"Verificar todos os jogos do PC\".": "Your games: {0} with a saved backup or watched. To look for others, use \"Scan all games on this PC\".",
+    "Nova versão": "New version",
+    "Periódico: nova versão / substituir": "Periodic: new version / replace",
+    "Modo guardado. O periódico deste jogo está desligado: ligue-o para valer.": "Mode saved. Periodic backup is off for this game: turn it on for it to apply.",
+    "Periódico de \"{0}\": {1}.": "Periodic for \"{0}\": {1}.",
+    "\"Substituir\": enquanto o jogo está aberto, cada backup periódico troca o anterior da mesma sessão (fica 1 por vez que você joga). Backups manuais e \"ao fechar\" nunca são substituídos.": "\"Replace\": while the game is open, each periodic backup replaces the previous one from the same session (1 is kept per play session). Manual and \"on close\" backups are never replaced.",
+    "Backup salvo": "Saved backup",
+    "Vigiado": "Watched",
 }
 
 ES = {
@@ -1200,6 +1208,14 @@ ES = {
     "(não consegui guardar a cópia)": "(no se pudo guardar la copia)",
     "Ver as novidades": "Ver las novedades",
     "Backup periódico adiado: o jogo ainda estava gravando. Tento de novo no próximo intervalo.": "Backup periódico aplazado: el juego todavía estaba guardando. Lo intentaré de nuevo en el próximo intervalo.",
+    "Seus jogos: {0} com backup salvo ou vigiados. Para procurar outros, use \"Verificar todos os jogos do PC\".": "Tus juegos: {0} con backup guardado o vigilados. Para buscar otros, usa \"Verificar todos los juegos del PC\".",
+    "Nova versão": "Nueva versión",
+    "Periódico: nova versão / substituir": "Periódico: nueva versión / reemplazar",
+    "Modo guardado. O periódico deste jogo está desligado: ligue-o para valer.": "Modo guardado. El periódico de este juego está desactivado: actívalo para que se aplique.",
+    "Periódico de \"{0}\": {1}.": "Periódico de \"{0}\": {1}.",
+    "\"Substituir\": enquanto o jogo está aberto, cada backup periódico troca o anterior da mesma sessão (fica 1 por vez que você joga). Backups manuais e \"ao fechar\" nunca são substituídos.": "\"Reemplazar\": mientras el juego está abierto, cada backup periódico sustituye al anterior de la misma sesión (queda 1 por cada vez que juegas). Los backups manuales y \"al cerrar\" nunca se reemplazan.",
+    "Backup salvo": "Backup guardado",
+    "Vigiado": "Vigilado",
 }
 
 TABELAS = {"en": EN, "es": ES}

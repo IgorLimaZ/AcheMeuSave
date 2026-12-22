@@ -36,6 +36,9 @@ from tkinter import filedialog, messagebox, ttk
 import savefinder
 from savefinder import T, APP_NAME
 
+# origens de resultado em que se confia (o resto é palpite da varredura)
+CONFIRMADOS = ("Manifesto", "Personalizado", savefinder.ORIGEM_SALVO, savefinder.ORIGEM_VIGIADO)
+
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
@@ -416,9 +419,31 @@ class App(ctk.CTk):
     def _startup(self):
         """Prepara o manifesto (nomes para sugestões e verificação geral)."""
         self._avisar_problemas_leitura()
+        self.after(500, self._mostrar_meus_jogos)
         install = self._ask_install_yaml()
         threading.Thread(target=self._load_manifest, args=(install,), daemon=True).start()
         self.after(4000, self._verificar_versao_ao_abrir)
+
+    def _mostrar_meus_jogos(self):
+        """Ao abrir: mostra na tabela os jogos com backup salvo e os vigiados, sem precisar verificar o PC."""
+        vigiados = [dict(g) for g in self.cfg.get("vigiados", [])]
+
+        def trabalho():
+            try:
+                val = savefinder.meus_jogos(vigiados)
+            except Exception:  # noqa: BLE001
+                savefinder.log_error("não consegui montar a lista de jogos salvos", exc=True)
+                return
+            self.q.put(("callback", lambda: self._preencher_meus_jogos(val)))
+        threading.Thread(target=trabalho, daemon=True).start()
+
+    def _preencher_meus_jogos(self, val):
+        if not val or self.busy or self.tree.get_children():
+            return  # o usuário já começou uma busca: não mexe na tabela
+        self._preencher_resultados(val)
+        self._atualizar_coluna_backup()
+        jogos = len({(r[0], r[1]) for r in val})
+        self.var_status.set(T('Seus jogos: {0} com backup salvo ou vigiados. Para procurar outros, use "Verificar todos os jogos do PC".', jogos))
 
     def _avisar_problemas_leitura(self):
         """Avisa (uma vez) se configurações ou jogos personalizados não puderam ser lidos ao abrir."""
@@ -900,7 +925,7 @@ class App(ctk.CTk):
     # --------------------------------------------- resultados agrupados por jogo
     def _preencher_resultados(self, val):
         """Uma linha por caminho; jogos com vários caminhos viram um bloco (linha-mãe recolhida + uma linha por caminho)."""
-        confirmado = ("Manifesto", "Personalizado")
+        confirmado = CONFIRMADOS
         pasta = self.var_pasta.get().strip()
         blocos = {}
         for r in val:  # r = (jogo, appid, caminho, origem, data, tamanho, aproximado)
@@ -963,7 +988,7 @@ class App(ctk.CTk):
         for i in self.tree.selection():
             if i in self.grupos:
                 filhos = self.grupos[i]
-                conf = [f for f in filhos if self.row_origin.get(f) in ("Manifesto", "Personalizado")]
+                conf = [f for f in filhos if self.row_origin.get(f) in CONFIRMADOS]
                 sel.update(filhos if todo_o_bloco or not conf else conf)
             else:
                 sel.add(i)
@@ -1007,7 +1032,7 @@ class App(ctk.CTk):
         if iid in self.grupos:
             filhos = self.grupos[iid]
             if self._estado_bloco(iid) == 0:
-                conf = [f for f in filhos if self.row_origin.get(f) in ("Manifesto", "Personalizado")]
+                conf = [f for f in filhos if self.row_origin.get(f) in CONFIRMADOS]
                 self.marcados.update(conf or filhos)
             else:
                 self.marcados.difference_update(filhos)
@@ -1505,13 +1530,18 @@ class App(ctk.CTk):
                      text_color=MUTED, font=self.f_small, anchor="w", justify="left", wraplength=760).grid(
             row=15, column=0, columnspan=3, sticky="w")
         f, self.vg_tree = self._make_table(
-            fr, (("jogo", T("Jogo"), 260), ("pasta", T("Pasta do jogo"), 300), ("n", T("Caminhos"), 80), ("per", T("Periódico"), 90)), "pasta", height=5)
+            fr, (("jogo", T("Jogo"), 260), ("pasta", T("Pasta do jogo"), 300), ("n", T("Caminhos"), 80), ("per", T("Periódico"), 130)), "pasta", height=5)
         f.grid(row=16, column=0, columnspan=3, sticky="ew", pady=(6, 0))
         v = ctk.CTkFrame(fr, fg_color="transparent")
         v.grid(row=17, column=0, columnspan=3, sticky="w", pady=(10, 0))
         self._button(v, T("Remover vigiado"), self._remove_watch, kind=2).grid(row=0, column=0)
         self.btn_periodico = self._button(v, T("Ligar/desligar periódico no jogo"), self._toggle_periodic, kind=2)
         self.btn_periodico.grid(row=0, column=1, padx=10)
+        self._button(v, T("Periódico: nova versão / substituir"), self._toggle_periodic_modo, kind=2).grid(row=0, column=2)
+        ctk.CTkLabel(v, text=T("\"Substituir\": enquanto o jogo está aberto, cada backup periódico troca o anterior da mesma sessão "
+                              "(fica 1 por vez que você joga). Backups manuais e \"ao fechar\" nunca são substituídos."),
+                     text_color=MUTED, font=self.f_small, anchor="w", justify="left", wraplength=760).grid(
+            row=1, column=0, columnspan=3, sticky="w", pady=(8, 0))
 
         titulo(18, T("Ferramentas"))
         t = ctk.CTkFrame(fr, fg_color="transparent")
@@ -1586,7 +1616,7 @@ class App(ctk.CTk):
             self.vg_tree.delete(i)
         for n, g in enumerate(c.get("vigiados", [])):
             self.vg_tree.insert("", "end", iid=str(n), values=(
-                g["jogo"], g.get("pasta", ""), len(g.get("caminhos", [])), T("Sim") if g.get("periodico") else T("Não")))
+                g["jogo"], g.get("pasta", ""), len(g.get("caminhos", [])), self._texto_periodico(g)))
 
     def _settings_save(self):
         try:
@@ -1643,6 +1673,31 @@ class App(ctk.CTk):
         else:
             self._stop_tray()
         self.var_status.set(T("Configurações salvas."))
+
+    @staticmethod
+    def _texto_periodico(g):
+        if not g.get("periodico"):
+            return T("Não")
+        return T("Substitui") if g.get("periodico_modo") == "substituir" else T("Nova versão")
+
+    def _toggle_periodic_modo(self):
+        sel = self.vg_tree.selection()
+        if not sel:
+            messagebox.showinfo(APP_NAME, T("Selecione um jogo na lista de vigiados."))
+            return
+        idx = int(sel[0])
+        lista = [dict(g) for g in self.cfg.get("vigiados", [])]
+        if 0 <= idx < len(lista):
+            g = lista[idx]
+            g["periodico_modo"] = "novo" if g.get("periodico_modo") == "substituir" else "substituir"
+            self.cfg["vigiados"] = lista
+            savefinder.save_settings(self.cfg)
+            self._settings_to_ui()
+            self.vg_tree.selection_set(str(idx))
+            if not g.get("periodico"):
+                self.var_status.set(T("Modo guardado. O periódico deste jogo está desligado: ligue-o para valer."))
+            else:
+                self.var_status.set(T('Periódico de "{0}": {1}.', g["jogo"], self._texto_periodico(g)))
 
     def _toggle_periodic(self):
         sel = self.vg_tree.selection()
@@ -2192,7 +2247,7 @@ class App(ctk.CTk):
     def _rows_do_jogo(self, sel, todas):
         """Linhas que fazem parte do mesmo save: para jogos confirmados, todos os caminhos conhecidos."""
         info = lambda i: self.row_info.get(i, ("", ""))
-        confirmado = ("Manifesto", "Personalizado")
+        confirmado = CONFIRMADOS
         alvo = set(sel)
         for i in sel:
             if self.row_origin.get(i) in confirmado:
@@ -2226,7 +2281,7 @@ class App(ctk.CTk):
         pasta = self.var_pasta.get().strip()
         self._start_backup(items, [pasta] if pasta else [], auto=False)
 
-    def _start_backup(self, items, pastas, auto=""):
+    def _start_backup(self, items, pastas, auto="", sessao=""):
         """Confere tamanho e duplicatas em segundo plano; depois (_on_backup_check) pergunta e copia.
         auto = "" (manual) ou o tipo do backup automático ("ao fechar", "periódico")."""
         if self.backup_busy:
@@ -2234,6 +2289,7 @@ class App(ctk.CTk):
                 self.var_status.set(T("Já existe um backup em andamento."))
             return
         self.backup_busy = True
+        self._sessao_backup = sessao  # periódico "substituir": a sessão de jogo deste backup
         self.btn_backup.configure(state="disabled")
         self.var_status.set(T("Conferindo o que será copiado..."))
         threading.Thread(target=self._worker_prepare, args=(items, pastas, auto), daemon=True).start()
@@ -2305,7 +2361,14 @@ class App(ctk.CTk):
 
     def _worker_backup(self, items, njogos, pastas, auto):
         try:
-            res = savefinder.fazer_backup(items, pastas_jogo=pastas, rotulo=auto or "")
+            sessao = getattr(self, "_sessao_backup", "") if auto == "periódico" else ""
+            res = savefinder.fazer_backup(items, pastas_jogo=pastas, rotulo=auto or "", sessao=sessao)
+            if sessao and res[0] and not res[1]:
+                # deu certo: os periódicos anteriores DESTA sessão saem (manuais e "ao fechar" nunca)
+                for velho in savefinder.periodicos_para_substituir(sessao):
+                    erros = savefinder.excluir_backup(velho)
+                    savefinder.log_info(f"periódico substituído: {velho['jogo']} {velho['data']}"
+                                        + (f" ({len(erros)} erro(s))" if erros else ""))
             self.q.put(("backup_done", (*res, njogos, auto)))
         except Exception as e:  # noqa: BLE001
             savefinder.log_error("backup falhou", exc=True)
@@ -2342,6 +2405,7 @@ class App(ctk.CTk):
 
     def _restart_vigia(self):
         """(Re)inicia o vigia de processos: backup ao fechar e/ou periódico, conforme as configurações."""
+        anterior = self.vigia
         if self.vigia:
             self.vigia.parar()
             self.vigia = None
@@ -2352,6 +2416,7 @@ class App(ctk.CTk):
                 lambda g: self.cfg.get("backup_automatico") and self.q.put(("auto_backup", (g, "ao fechar"))),
                 obter_periodico=lambda: (bool(self.cfg.get("periodico_ativo")), max(1, int(self.cfg.get("intervalo_min", 15)))),
                 ao_periodico=lambda g: self.q.put(("auto_backup", (g, "periódico"))),
+                anterior=anterior,
             )
             self.vigia.start()
 
@@ -2383,7 +2448,8 @@ class App(ctk.CTk):
         pasta = g.get("pasta", "")
         if tipo == "ao fechar":
             self.var_status.set(T('"{0}" foi fechado. Fazendo backup automático...', g['jogo']))
-        self._start_backup(items, [pasta] if pasta else [], auto=tipo)
+        sessao = g.get("_sessao", "") if tipo == "periódico" and g.get("periodico_modo") == "substituir" else ""
+        self._start_backup(items, [pasta] if pasta else [], auto=tipo, sessao=sessao)
 
     # ------------------------------------------------------ configurações lembradas
     def _apply_settings(self):

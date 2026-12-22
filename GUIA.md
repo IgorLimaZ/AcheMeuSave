@@ -176,6 +176,8 @@ Colunas: **Jogo**, **AppID**, **Loja**, **Origem** (de onde veio o resultado), *
 
 **Jogos com vários caminhos** aparecem agrupados numa linha só, com o total de caminhos, o tamanho somado e a data mais recente. Clique na setinha à esquerda (ou dê dois cliques na linha) para ver cada caminho: eles aparecem logo abaixo, com o nome do jogo um pouco mais para a direita.
 
+**Ao abrir o programa**, a tabela já mostra os jogos que você tem com **backup salvo** e os **vigiados** (origem "Backup salvo" ou "Vigiado"), sem precisar verificar o PC. Só aparecem caminhos que ainda existem neste PC. Para procurar outros jogos, use **Verificar todos os jogos do PC** ou a busca por nome.
+
 **Caixinhas de marcar:** cada linha tem uma caixinha à esquerda do nome. O que estiver marcado é exatamente o que vai no backup. Marcar a caixinha do jogo marca os caminhos confirmados dele (os palpites da varredura você marca um a um); se a caixinha do jogo aparecer com um traço, só parte dos caminhos está marcada. Sem nada marcado, **Fazer backup** usa a linha selecionada, como antes: todos os caminhos confirmados do jogo. **Copiar caminho** na linha do jogo copia todos os caminhos.
 
 Legenda de cores: **● Confirmado (manifesto/personalizado)** vem da lista conhecida ou do que você cadastrou. **● Palpite (varredura)** é uma suposição do programa; confira antes de confiar.
@@ -280,7 +282,7 @@ Lembre de clicar em **Salvar configurações** depois de mudar algo.
 ### Backups automáticos
 - **Backup automático quando um jogo vigiado fechar:** o programa percebe o jogo fechar e faz o backup.
 - **Backup periódico enquanto o jogo está aberto:** faz backups em intervalos enquanto você joga. Defina **Repetir a cada (minutos)** (padrão 15).
-- **Jogos vigiados:** lista dos jogos marcados em **Vigiar jogo**. **Remover vigiado** tira o jogo da lista. **Ligar/desligar periódico no jogo** controla o periódico por jogo.
+- **Jogos vigiados:** lista dos jogos marcados em **Vigiar jogo**. **Remover vigiado** tira o jogo da lista. **Ligar/desligar periódico no jogo** controla o periódico por jogo. **Periódico: nova versão / substituir** escolhe, jogo a jogo, o que o backup periódico faz: **Nova versão** cria um backup novo a cada intervalo; **Substitui** guarda só o último backup periódico de cada vez que você joga (cada novo troca o anterior da mesma sessão). Backups manuais e "ao fechar" nunca são substituídos, e o anterior só é apagado depois que o novo deu certo.
 
 ### Ferramentas
 - **Salvar configurações:** grava tudo o que foi alterado.
@@ -545,6 +547,8 @@ Columns: **Game**, **AppID**, **Store**, **Source** (where the result came from)
 
 **Games with several paths** are grouped into a single row, with the number of paths, the total size and the most recent date. Click the small arrow on the left (or double-click the row) to see each path: they appear right below, with the game name slightly indented.
 
+**When the program opens**, the table already shows the games you have with a **saved backup** and the **watched** ones (source "Saved backup" or "Watched"), without scanning the PC. Only paths that still exist on this PC are shown. To look for other games, use **Scan all games on this PC** or the search by name.
+
 **Checkboxes:** each row has a checkbox to the left of the name. Whatever is checked is exactly what goes into the backup. Checking the game box checks its confirmed paths (you check scan guesses one by one); if the game box shows a dash, only some paths are checked. With nothing checked, **Make backup** uses the selected row, as before: all the confirmed paths of the game. **Copy path** on the game row copies all the paths.
 
 Colour legend: **● Confirmed (manifest/custom)** comes from the known list or from what you registered. **● Guess (scan)** is a guess made by the program; check it before trusting it.
@@ -649,7 +653,7 @@ Remember to click **Save settings** after changing something.
 ### Automatic backups
 - **Automatic backup when a watched game closes:** the program notices the game closing and makes the backup.
 - **Periodic backup while the game is open:** makes backups at intervals while you play. Set **Repeat every (minutes):** (default 15).
-- **Watched games:** the list of games marked with **Watch game**. **Stop watching** removes the game from the list. **Turn periodic on/off for the game** controls periodic backup per game.
+- **Watched games:** the list of games marked with **Watch game**. **Stop watching** removes the game from the list. **Turn periodic on/off for the game** controls periodic backup per game. **Periodic: new version / replace** chooses, game by game, what the periodic backup does: **New version** creates a new backup at each interval; **Replaces** keeps only the latest periodic backup of each play session (each new one replaces the previous one from the same session). Manual and "on close" backups are never replaced, and the previous one is only deleted after the new one succeeds.
 
 ### Tools
 - **Save settings:** saves everything you changed.
@@ -914,6 +918,8 @@ Columnas: **Juego**, **AppID**, **Tienda**, **Origen** (de dónde vino el result
 
 **Los juegos con varias rutas** aparecen agrupados en una sola fila, con el número de rutas, el tamaño total y la fecha más reciente. Haz clic en la flechita de la izquierda (o doble clic en la fila) para ver cada ruta: aparecen justo debajo, con el nombre del juego un poco más a la derecha.
 
+**Al abrir el programa**, la tabla ya muestra los juegos que tienes con **backup guardado** y los **vigilados** (origen "Backup guardado" o "Vigilado"), sin comprobar el PC. Solo aparecen rutas que todavía existen en este PC. Para buscar otros juegos, usa **Verificar todos los juegos del PC** o la búsqueda por nombre.
+
 **Casillas:** cada fila tiene una casilla a la izquierda del nombre. Lo que esté marcado es exactamente lo que entra en el backup. Marcar la casilla del juego marca sus rutas confirmadas (las suposiciones del escaneo las marcas una por una); si la casilla del juego muestra un guion, solo parte de las rutas está marcada. Sin nada marcado, **Hacer backup** usa la fila seleccionada, como antes: todas las rutas confirmadas del juego. **Copiar ruta** en la fila del juego copia todas las rutas.
 
 Leyenda de colores: **● Confirmado (manifiesto/personalizado)** viene de la lista conocida o de lo que registraste. **● Suposición (escaneo)** es una conjetura del programa; compruébala antes de fiarte.
@@ -1018,7 +1024,7 @@ Recuerda hacer clic en **Guardar configuración** después de cambiar algo.
 ### Backups automáticos
 - **Backup automático cuando se cierre un juego vigilado:** el programa nota que el juego se cierra y hace el backup.
 - **Backup periódico mientras el juego está abierto:** hace backups a intervalos mientras juegas. Define **Repetir cada (minutos):** (por defecto 15).
-- **Juegos vigilados:** lista de los juegos marcados con **Vigilar juego**. **Dejar de vigilar** quita el juego de la lista. **Activar/desactivar periódico en el juego** controla el periódico por juego.
+- **Juegos vigilados:** lista de los juegos marcados con **Vigilar juego**. **Dejar de vigilar** quita el juego de la lista. **Activar/desactivar periódico en el juego** controla el periódico por juego. **Periódico: nueva versión / reemplazar** elige, juego por juego, qué hace el backup periódico: **Nueva versión** crea un backup nuevo en cada intervalo; **Reemplaza** guarda solo el último backup periódico de cada vez que juegas (cada nuevo sustituye al anterior de la misma sesión). Los backups manuales y "al cerrar" nunca se reemplazan, y el anterior solo se borra después de que el nuevo salió bien.
 
 ### Herramientas
 - **Guardar configuración:** guarda todo lo que cambiaste.

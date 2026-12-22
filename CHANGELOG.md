@@ -3,6 +3,11 @@
 Todas as mudanças de cada versão do Ache meu Save. A versão mais nova fica no topo.
 Os arquivos de cada versão ficam na página de [Releases](../../releases).
 
+## 1.0.9
+
+- **Seus jogos ao abrir:** a tabela do Modo de backup já mostra os jogos com backup salvo e os vigiados, sem precisar verificar o PC. O botão "Verificar todos os jogos do PC" continua para procurar outros.
+- **Backup periódico: nova versão ou substituir**, escolhido jogo a jogo. Em "Substitui", fica só o último backup periódico de cada vez que você joga; backups manuais e "ao fechar" nunca são substituídos, e o anterior só sai depois que o novo deu certo.
+
 ## 1.0.8
 
 - **Aviso de versão nova ao abrir**, com "Atualizar agora" e "Manter versão atual". A caixa "Não avisar de novo sobre a versão X" faz o aviso voltar só quando sair uma versão ainda mais nova.

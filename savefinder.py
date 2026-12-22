@@ -66,7 +66,7 @@ SETTINGS_FILE = os.path.join(app_root(), "configuracoes.json")
 CUSTOM_FILE = os.path.join(app_root(), "jogos_personalizados.json")
 APP_NAME = "Ache meu Save"  # nome provisório; igual em todos os idiomas (não é traduzido)
 APP_SLUG = "AcheMeuSave"   # nome sem espaços: .exe, pasta de distribuição e entrada de inicialização do Windows
-APP_VERSION = "1.0.8"
+APP_VERSION = "1.0.9"
 CHAVE_PUBLICA_UPDATE = "10cdec9a2433ef33fd5baf4455fc835c5bf42df6f27b454ed3b17fe8498fe769"  # chave pública Ed25519 (64 caracteres hex) que assina as releases; veja ferramentas_release.py
 GITHUB_REPO = "IgorLimaZ/AcheMeuSave"  # "usuario/repositorio" da página do projeto no GitHub; vazio = atualização do programa desligada
 EMBEDDED_NAME = "manifesto_embutido.json"  # manifesto que vai junto com o programa (somente leitura)
@@ -1918,7 +1918,7 @@ def _remover(path):
         pass
 
 
-def fazer_backup(items, base=None, rotulo="", pastas_jogo=(), verificar=None):
+def fazer_backup(items, base=None, rotulo="", pastas_jogo=(), verificar=None, sessao=""):
     """
     Copia cada caminho (ou chave do registro) para  <pasta de backups>/<Jogo>/<nome> (<data_hora>)  sem
     sobrescrever backups antigos, confere a cópia e registra em backups.json de onde cada item veio:
@@ -2011,7 +2011,10 @@ def fazer_backup(items, base=None, rotulo="", pastas_jogo=(), verificar=None):
             while rid in ids:
                 k += 1
                 rid = f"{stamp}_{k}"
-            dados["backups"].append({"id": rid, "data": agora.strftime("%d/%m/%Y %H:%M:%S"), "rotulo": rotulo, "itens": reg["itens"]})
+            registro = {"id": rid, "data": agora.strftime("%d/%m/%Y %H:%M:%S"), "rotulo": rotulo, "itens": reg["itens"]}
+            if sessao:  # backup periódico em modo "substituir": identifica a sessão de jogo
+                registro["sessao"] = sessao
+            dados["backups"].append(registro)
             _gravar_backups(pasta_jogo, dados)
         except OSError as e:
             erros.append(T('não consegui gravar o registro do backup: {0}', e))
@@ -2367,7 +2370,8 @@ def listar_backups(base=None):
                     ignorados += 1
                     log_error(f"backup suspeito em {pj}: item ignorado ({str(i)[:80]})")
             run = {"jogo": jogo, "appid": appid, "pasta_jogo": pj, "id": r["id"], "data": r.get("data", ""),
-                   "rotulo": r.get("rotulo", ""), "itens": itens, "ignorados": ignorados}
+                   "rotulo": r.get("rotulo", ""), "itens": itens, "ignorados": ignorados,
+                   "sessao": str(r.get("sessao") or "")}
             conhecidas.update(i["pasta"] for i in run["itens"])
             por_id[run["id"]] = run
         antigo = {}
@@ -2517,6 +2521,58 @@ def restaurar(run, plano, seguranca=True, verificar_antes=None):
             log_error(f"restauração falhou: {p['destino']}: {type(e).__name__}: {e}")
     log_info(f"restauração de {run['jogo']} ({run['data']}): {ok} item(ns), {len(erros)} erro(s)")
     return ok, erros
+
+
+ORIGEM_SALVO = "Backup salvo"   # caminho conhecido por um backup já feito
+ORIGEM_VIGIADO = "Vigiado"       # caminho de um jogo vigiado
+
+
+def periodicos_para_substituir(sessao, runs=None):
+    """
+    Backups periódicos da mesma sessão de jogo que ficaram para trás: todos menos o mais novo.
+    Só backups com rótulo "periódico" E a mesma sessão entram; manuais e "ao fechar" nunca.
+    """
+    if not sessao:
+        return []
+    runs = listar_backups() if runs is None else runs
+    da_sessao = [r for r in runs if r.get("rotulo") == "periódico" and r.get("sessao") == sessao]
+    da_sessao.sort(key=lambda r: r["id"])
+    return da_sessao[:-1]
+
+
+def meus_jogos(vigiados=(), runs=None):
+    """
+    Jogos que o usuário já tem (com backup salvo ou vigiados), no mesmo formato da busca:
+    [(jogo, appid, caminho, origem, data, tamanho, aproximado)]. Só caminhos que ainda existem neste PC.
+    """
+    if runs is None:
+        try:
+            runs = listar_backups()
+        except Exception:  # noqa: BLE001
+            log_error("não consegui ler os backups para a lista de jogos", exc=True)
+            runs = []
+    vistos, out = set(), []
+
+    def adicionar(jogo, appid, caminho, origem):
+        if not caminho:
+            return
+        chave = caminho.replace("/", "\\").lower() if is_reg(caminho) else os.path.normcase(os.path.normpath(caminho))
+        if chave in vistos:
+            return
+        mtime, tam, aprox = path_info(caminho)
+        if mtime is None:  # não existe mais neste PC (jogo desinstalado, outra conta...)
+            return
+        vistos.add(chave)
+        out.append((jogo, appid or "", caminho, origem, mtime, tam, aprox))
+
+    for g in vigiados or []:
+        for c in g.get("caminhos", []):
+            adicionar(g.get("jogo", ""), str(g.get("appid") or ""), c, ORIGEM_VIGIADO)
+    for r in sorted(runs, key=lambda r: r.get("id", ""), reverse=True):  # o mais novo primeiro
+        for i in r.get("itens", []):
+            adicionar(r.get("jogo", ""), str(r.get("appid") or ""), i.get("origem", ""), ORIGEM_SALVO)
+    out.sort(key=lambda t: (t[0].lower(), t[2].lower()))
+    return out
 
 
 def excluir_backup(run):
@@ -2726,13 +2782,18 @@ class Vigia(threading.Thread):
     periódico estiver ativo para o jogo, ao_periodico(jogo) a cada N minutos enquanto ele está aberto.
     """
 
-    def __init__(self, obter_jogos, ao_fechar, intervalo=15, obter_periodico=None, ao_periodico=None):
+    def __init__(self, obter_jogos, ao_fechar, intervalo=15, obter_periodico=None, ao_periodico=None, anterior=None):
         super().__init__(daemon=True)
         self.obter_jogos, self.ao_fechar, self.intervalo = obter_jogos, ao_fechar, intervalo
         self.obter_periodico, self.ao_periodico = obter_periodico, ao_periodico
         self._parar = threading.Event()
         self._estado = {}  # (jogo, appid) -> [estava_aberto, verificações_seguidas_fechado]
         self._ultimo = {}  # (jogo, appid) -> instante do último backup periódico
+        self._sessao = {}  # (jogo, appid) -> id da sessão de jogo atual (de quando o jogo abriu até fechar)
+        if anterior is not None:  # vigia reiniciado (configurações salvas): continua de onde o anterior parou
+            self._estado = {k: list(v) for k, v in anterior._estado.items()}
+            self._ultimo = dict(anterior._ultimo)
+            self._sessao = dict(anterior._sessao)
 
     def parar(self):
         self._parar.set()
@@ -2754,12 +2815,13 @@ class Vigia(threading.Thread):
             if jogo_em_execucao(bases, procs):
                 if not est[0]:
                     self._ultimo[chave] = agora  # acabou de abrir: o 1º periódico vem daqui a N minutos
+                    self._sessao[chave] = f"{chave[0]}|{chave[1]}|{datetime.fromtimestamp(agora):%Y-%m-%d_%H-%M-%S}"
                 est[0], est[1] = True, 0
                 if ativo and g.get("periodico") and self.ao_periodico and agora - self._ultimo.get(chave, agora) >= minutos * 60:
                     self._ultimo[chave] = agora
                     log_info(f"backup periódico: {g['jogo']}")
                     try:
-                        self.ao_periodico(g)
+                        self.ao_periodico(dict(g, _sessao=self._sessao.get(chave, "")))
                     except Exception:  # noqa: BLE001
                         log_error("falha no backup periódico", exc=True)
             elif est[0]:
@@ -2767,6 +2829,7 @@ class Vigia(threading.Thread):
                 if est[1] >= 2:  # confirma duas vezes seguidas, para não confundir com uma troca de processo
                     est[0], est[1] = False, 0
                     self._ultimo.pop(chave, None)
+                    self._sessao.pop(chave, None)
                     log_info(f"jogo fechado: {g['jogo']}")
                     try:
                         self.ao_fechar(g)
