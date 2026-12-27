@@ -66,7 +66,7 @@ SETTINGS_FILE = os.path.join(app_root(), "configuracoes.json")
 CUSTOM_FILE = os.path.join(app_root(), "jogos_personalizados.json")
 APP_NAME = "Ache meu Save"  # nome provisório; igual em todos os idiomas (não é traduzido)
 APP_SLUG = "AcheMeuSave"   # nome sem espaços: .exe, pasta de distribuição e entrada de inicialização do Windows
-APP_VERSION = "1.0.9"
+APP_VERSION = "1.0.10"
 CHAVE_PUBLICA_UPDATE = "10cdec9a2433ef33fd5baf4455fc835c5bf42df6f27b454ed3b17fe8498fe769"  # chave pública Ed25519 (64 caracteres hex) que assina as releases; veja ferramentas_release.py
 GITHUB_REPO = "IgorLimaZ/AcheMeuSave"  # "usuario/repositorio" da página do projeto no GitHub; vazio = atualização do programa desligada
 EMBEDDED_NAME = "manifesto_embutido.json"  # manifesto que vai junto com o programa (somente leitura)
@@ -167,6 +167,9 @@ DEFAULT_SETTINGS = {
     "intervalo_min": 15,             # de quantos em quantos minutos
     "idioma": "pt-BR",               # idioma da interface: pt-BR (padrão), en, es
     "ignorar_versao": "",            # versão nova que o usuário pediu para não ser avisado de novo
+    "limitar_auto": False,           # limitar os backups automáticos de cada jogo (padrão: manter todos)
+    "limite_auto": 5,                # quantos backups automáticos manter por jogo, quando limitado
+    "limites_jogo": {},              # {pasta do jogo em "Meus Saves": N}; 0 = manter todos; ausente = segue o geral
 }
 
 
@@ -1626,18 +1629,53 @@ def resolve_template(modelo, entry, ctx, nova_base=""):
     return "", T('marcador desconhecido ({0})', marcador)
 
 
-def _ler_backups(pasta_jogo):
-    try:
-        return json.loads(Path(pasta_jogo, BACKUP_META).read_text(encoding="utf-8"))
-    except Exception:
-        return {}
+# Só um trabalho por vez lê-e-regrava o backups.json de um jogo (backup, exclusão, selo); sem isso,
+# dois gravando juntos fariam um apagar o registro que o outro acabou de pôr.
+_TRAVA_REGISTRO = threading.RLock()
 
 
-def _gravar_backups(pasta_jogo, dados):
+class RegistroIlegivel(OSError):
+    """O backups.json de um jogo existe, mas não pôde ser lido: quem ia gravar não grava (apagaria o histórico)."""
+
+
+def _ler_backups(pasta_jogo, para_gravar=False, avisos=None):
+    """
+    Registro (backups.json) dos backups de um jogo; sem o arquivo, {}.
+    - Só para mostrar (para_gravar=False): se não der para ler, devolve {} (os backups aparecem sem os detalhes).
+    - Para gravar (para_gravar=True): arquivo bloqueado (antivírus, OneDrive...) levanta RegistroIlegivel, para
+      ninguém regravar por cima e apagar o histórico; arquivo danificado ganha uma cópia
+      "backups.json.corrompido-<data>" e começa um registro novo (o antigo já não dava para ler).
+    Aceita arquivo com BOM (salvo pelo Bloco de Notas).
+    """
+    arquivo = os.path.join(pasta_jogo, BACKUP_META)
+    if not para_gravar:
+        try:
+            dados = json.loads(Path(arquivo).read_text(encoding="utf-8-sig"))
+        except Exception:  # noqa: BLE001  (só para mostrar)
+            return {}
+        return dados if isinstance(dados, dict) else {}
+    dados, situacao = _ler_json_seguro(arquivo, dict)
+    if situacao == "bloqueado":
+        raise RegistroIlegivel(T("a lista de backups deste jogo está em uso por outro programa e não pôde ser lida"))
+    if situacao == "corrompido" and avisos is not None:
+        copia = next((c for a, t, c in reversed(PROBLEMAS_LEITURA) if a == arquivo and t == "corrompido"), "")
+        avisos.append(T('a lista de backups de "{0}" estava danificada: guardei uma cópia ({1}) e comecei uma lista nova',
+                        os.path.basename(pasta_jogo), os.path.basename(copia) or T("não consegui copiar")))
+    return dados or {}
+
+
+def _gravar_backups(pasta_jogo, dados, tentativas=4, espera=0.4):
     destino = Path(pasta_jogo, BACKUP_META)
     tmp = destino.with_suffix(".tmp")
     tmp.write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(tmp, destino)
+    for i in range(tentativas):
+        try:
+            os.replace(tmp, destino)
+            return
+        except PermissionError:  # antivírus ou sincronização segurando o arquivo por um instante
+            if i == tentativas - 1:
+                raise
+            time.sleep(espera)
 
 
 STEAM_ID64_BASE = 76561197960265728
@@ -1812,19 +1850,24 @@ def verificar_backup(run, cancelar=None):
 
 def selar_backup(run):
     """Registra o selo (hashes) dos itens que ainda não têm, confiando no conteúdo de agora. Retorna quantos."""
-    dados = _ler_backups(run["pasta_jogo"])
-    n = 0
-    for b in dados.get("backups", []):
-        if b["id"] != run["id"]:
-            continue
-        for it in b.get("itens", []):
-            alvo = os.path.join(run["pasta_jogo"], it["pasta"])
-            if not it.get("hashes") and os.path.exists(lp(alvo)):
-                it["hashes"] = _hashes_item(alvo)
-                n += 1
-    if n:
-        _gravar_backups(run["pasta_jogo"], dados)
-    return n
+    with _TRAVA_REGISTRO:
+        try:
+            dados = _ler_backups(run["pasta_jogo"], para_gravar=True)
+        except RegistroIlegivel as e:
+            log_error(f"selo de {run['jogo']} ({run['data']}) não gravado: {e}")
+            return 0
+        n = 0
+        for b in dados.get("backups", []):
+            if b["id"] != run["id"]:
+                continue
+            for it in b.get("itens", []):
+                alvo = os.path.join(run["pasta_jogo"], it["pasta"])
+                if not it.get("hashes") and os.path.exists(lp(alvo)):
+                    it["hashes"] = _hashes_item(alvo)
+                    n += 1
+        if n:
+            _gravar_backups(run["pasta_jogo"], dados)
+        return n
 
 
 def _titulo(jogo, appid):
@@ -2003,24 +2046,30 @@ def fazer_backup(items, base=None, rotulo="", pastas_jogo=(), verificar=None, se
             log_error(f"backup falhou: {src}: {type(e).__name__}: {e}")
     for pasta_jogo, reg in registros.items():
         try:
-            dados = _ler_backups(pasta_jogo)
-            dados.setdefault("backups", [])
-            dados["jogo"], dados["appid"] = reg["jogo"], reg["appid"] or dados.get("appid", "")
-            ids = {b["id"] for b in dados["backups"]}
-            rid, k = stamp, 1
-            while rid in ids:
-                k += 1
-                rid = f"{stamp}_{k}"
-            registro = {"id": rid, "data": agora.strftime("%d/%m/%Y %H:%M:%S"), "rotulo": rotulo, "itens": reg["itens"]}
-            if sessao:  # backup periódico em modo "substituir": identifica a sessão de jogo
-                registro["sessao"] = sessao
-            dados["backups"].append(registro)
-            _gravar_backups(pasta_jogo, dados)
+            with _TRAVA_REGISTRO:
+                _registrar_backup(pasta_jogo, reg, stamp, agora, rotulo, sessao, erros)
         except OSError as e:
             erros.append(T('não consegui gravar o registro do backup: {0}', e))
             log_error(f"registro do backup: {e}")
     log_info(f"backup{' (' + rotulo + ')' if rotulo else ''}: {ok} item(ns) copiado(s), {len(erros)} erro(s), em {base}")
     return ok, erros, base
+
+
+def _registrar_backup(pasta_jogo, reg, stamp, agora, rotulo, sessao, avisos):
+    """Acrescenta o backup novo ao backups.json do jogo (chamar com _TRAVA_REGISTRO)."""
+    dados = _ler_backups(pasta_jogo, para_gravar=True, avisos=avisos)  # bloqueado: levanta e o histórico fica intacto
+    dados.setdefault("backups", [])
+    dados["jogo"], dados["appid"] = reg["jogo"], reg["appid"] or dados.get("appid", "")
+    ids = {b["id"] for b in dados["backups"]}
+    rid, k = stamp, 1
+    while rid in ids:
+        k += 1
+        rid = f"{stamp}_{k}"
+    registro = {"id": rid, "data": agora.strftime("%d/%m/%Y %H:%M:%S"), "rotulo": rotulo, "itens": reg["itens"]}
+    if sessao:  # backup periódico em modo "substituir": identifica a sessão de jogo
+        registro["sessao"] = sessao
+    dados["backups"].append(registro)
+    _gravar_backups(pasta_jogo, dados)
 
 
 def tamanho_itens(items):
@@ -2473,6 +2522,11 @@ def restaurar(run, plano, seguranca=True, verificar_antes=None):
     Retorna (quantos_ok, [erros]).
     """
     ok, erros = 0, []
+    faltando = [p["pasta"] for p in plano
+                if p.get("destino") and not os.path.exists(lp(os.path.join(run["pasta_jogo"], p["pasta"])))]
+    if faltando:
+        return 0, [T("Restauração cancelada: este backup não existe mais (pode ter sido apagado pelo limite de backups "
+                     "ou substituído). Atualize a lista e escolha outro.")] + faltando[:8]
     if verificar_antes is None:
         verificar_antes = load_settings().get("verificar_antes_restaurar", True)
     if verificar_antes:
@@ -2540,6 +2594,83 @@ def periodicos_para_substituir(sessao, runs=None):
     return da_sessao[:-1]
 
 
+ROTULOS_AUTO = ("ao fechar", "periódico")  # só estes entram no limite; manuais e "antes de restaurar" nunca
+
+
+def chave_jogo_backup(pasta_jogo):
+    """Identifica o jogo no limite de backups: o nome da pasta dele em "Meus Saves"."""
+    return os.path.basename(os.path.normpath(pasta_jogo or ""))
+
+
+def pasta_backup_do_jogo(jogo, appid, base=None):
+    """Pasta onde fazer_backup guarda os backups deste jogo."""
+    return os.path.join(base or backup_base(), _safe_name(_titulo(jogo, appid)))
+
+
+def _inteiro(v, padrao=0):
+    try:
+        n = int(v)
+    except (TypeError, ValueError):
+        return padrao
+    return n if n >= 0 else padrao
+
+
+def limite_do_jogo(chave, cfg=None):
+    """
+    Quantos backups automáticos manter deste jogo (0 = todos).
+    A escolha do jogo (limites_jogo) vale mais que a geral (limitar_auto + limite_auto).
+    """
+    cfg = load_settings() if cfg is None else cfg
+    por_jogo = cfg.get("limites_jogo")
+    if isinstance(por_jogo, dict) and chave in por_jogo:
+        return _inteiro(por_jogo[chave])
+    return _inteiro(cfg.get("limite_auto"), 5) if cfg.get("limitar_auto") else 0
+
+
+def automaticos_alem_do_limite(pasta_jogo, limite, runs=None):
+    """Backups automáticos deste jogo que passam do limite: os mais antigos. Manuais nunca entram."""
+    if not limite or limite <= 0:
+        return []
+    runs = listar_backups() if runs is None else runs
+    alvo = os.path.normcase(os.path.normpath(pasta_jogo))
+    autos = [r for r in runs if r.get("rotulo") in ROTULOS_AUTO
+             and os.path.normcase(os.path.normpath(r.get("pasta_jogo", ""))) == alvo]
+    autos.sort(key=lambda r: r["id"], reverse=True)  # o mais novo primeiro
+    return autos[limite:]
+
+
+def backups_alem_do_limite(pastas=None, cfg=None, runs=None):
+    """
+    Backups automáticos que passam do limite, para as pastas de jogo dadas
+    (None = todos os jogos que têm backup). Retorna a lista de backups a apagar.
+    """
+    cfg = load_settings() if cfg is None else cfg
+    runs = listar_backups() if runs is None else runs
+    if pastas is None:
+        pastas = [r.get("pasta_jogo", "") for r in runs]
+    vistos, out = set(), []
+    for pj in pastas:
+        k = os.path.normcase(os.path.normpath(pj or ""))
+        if not pj or k in vistos:
+            continue
+        vistos.add(k)
+        out += automaticos_alem_do_limite(pj, limite_do_jogo(chave_jogo_backup(pj), cfg), runs)
+    return out
+
+
+def aplicar_limite(lista):
+    """Apaga os backups da lista (vindos de backups_alem_do_limite). Retorna (apagados, [erros])."""
+    apagados, erros = 0, []
+    for r in lista:
+        if r.get("rotulo") not in ROTULOS_AUTO:  # garantia extra: manual nunca é apagado aqui
+            continue
+        e = excluir_backup(r)
+        erros += e
+        apagados += 0 if e else 1
+        log_info(f"limite de backups: apagado {r['jogo']} ({r['data']}, {r['rotulo']})" + (f", {len(e)} erro(s)" if e else ""))
+    return apagados, erros
+
+
 def meus_jogos(vigiados=(), runs=None):
     """
     Jogos que o usuário já tem (com backup salvo ou vigiados), no mesmo formato da busca:
@@ -2589,16 +2720,22 @@ def excluir_backup(run):
             pass
         except OSError as e:
             erros.append(f"{alvo}: {e}")
-    dados = _ler_backups(run["pasta_jogo"])
-    if dados:
-        dados["backups"] = [b for b in dados.get("backups", []) if b["id"] != run["id"]]
+    with _TRAVA_REGISTRO:
         try:
-            if dados["backups"]:
-                _gravar_backups(run["pasta_jogo"], dados)
-            else:
-                Path(run["pasta_jogo"], BACKUP_META).unlink(missing_ok=True)
-        except OSError as e:
-            erros.append(str(e))
+            dados = _ler_backups(run["pasta_jogo"], para_gravar=True)
+        except RegistroIlegivel as e:
+            # os arquivos já saíram; o registro velho só lista itens que não existem mais (a lista os ignora)
+            log_error(f"backup excluído, mas o registro não foi atualizado: {e}")
+            dados = {}
+        if dados:
+            dados["backups"] = [b for b in dados.get("backups", []) if b["id"] != run["id"]]
+            try:
+                if dados["backups"]:
+                    _gravar_backups(run["pasta_jogo"], dados)
+                else:
+                    Path(run["pasta_jogo"], BACKUP_META).unlink(missing_ok=True)
+            except OSError as e:
+                erros.append(str(e))
     try:
         os.rmdir(run["pasta_jogo"])  # só remove se ficou vazia
     except OSError:

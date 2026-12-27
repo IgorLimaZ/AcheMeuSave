@@ -31,6 +31,7 @@ import subprocess
 import sys
 import threading
 import tkinter as tk
+import traceback
 from tkinter import filedialog, messagebox, ttk
 
 import savefinder
@@ -154,6 +155,9 @@ class App(ctk.CTk):
         self.cancel_event = threading.Event()
         self.backup_busy = False
         self.fila_auto = []       # backups automáticos que chegaram durante outro backup: (jogo, tipo), em ordem
+        self._limpando = False      # limpeza do limite de backups em andamento
+        self._acao_pendente = None  # fechar/atualizar/reiniciar pedido durante uma tarefa: roda quando ela terminar
+        self._saindo = False
         self._aviso_pendente = None  # aviso de versão nova guardado até a janela aparecer (iniciado na bandeja)
         self._update_confirmado = False
         self.cfg = savefinder.load_settings()
@@ -272,7 +276,7 @@ class App(ctk.CTk):
         self._label(main, T("Pasta do jogo (opcional):")).grid(row=1, column=0, sticky="w", **gp)
         self.var_pasta = tk.StringVar()
         self._entry(main, self.var_pasta).grid(row=1, column=1, columnspan=2, sticky="ew", padx=(0, 12), **gp)
-        self._button(main, "Procurar...", self._pick_folder, width=130).grid(row=1, column=3, sticky="e", **gp)
+        self._button(main, T("Procurar..."), self._pick_folder, width=130).grid(row=1, column=3, sticky="e", **gp)
 
         # linha 2: dica
         ctk.CTkLabel(
@@ -499,6 +503,7 @@ class App(ctk.CTk):
     def _janela_versao(self, info):
         versao = info["versao"]
         win = ctk.CTkToplevel(self)
+        _icone_secundaria(win)
         win.title(T("Nova versão disponível"))
         win.configure(fg_color=BG)
         win.resizable(False, False)
@@ -833,6 +838,10 @@ class App(ctk.CTk):
                 T('A versão {0} foi baixada (você usa a {1}).{2}\n\nDeseja instalar agora?\n\nPara instalar, o programa precisa ser fechado. Ele será aberto de novo sozinho depois da atualização. Seus backups e configurações não são alterados.', info['versao'], savefinder.APP_VERSION, notas)):
             self.var_status.set(T('Versão {0} baixada; instalação adiada. Clique em "Novas versões" para instalar depois.', info['versao']))
             return
+        self._quando_livre(lambda: self._instalar_update(raiz), T("A atualização será instalada assim que a tarefa atual terminar."))
+
+    def _instalar_update(self, raiz):
+        """Fecha o programa e troca os arquivos (só quando nenhuma tarefa com os backups está rodando)."""
         try:
             savefinder.aplicar_update(raiz)
         except Exception as e:  # noqa: BLE001
@@ -1089,123 +1098,155 @@ class App(ctk.CTk):
 
     # ---------------------------------------------------- fila de eventos
     def _poll(self):
+        """Trata as mensagens das tarefas em segundo plano. Um erro numa delas vai para o log e o resto continua."""
+        if self._saindo:
+            return
         try:
-            while True:
-                kind, val = self.q.get_nowait()
-                if kind == "status":
-                    self.var_status.set(val)
-                elif kind == "progress":
-                    i, n = val
-                    if str(self.progress.cget("mode")) != "determinate":
-                        self.progress.stop()
-                        self.progress.configure(mode="determinate")
-                    self.progress.set(i / max(n, 1))
-                    self.var_status.set(T('Verificando jogos... {0}/{1}', i, n))
-                elif kind == "sugg":
-                    term, online = val
-                    self.sugg_cache[term.lower()] = online
-                    if term == self.var_nome.get().strip() and not self.suppress:
-                        local = savefinder.local_suggest(savefinder.cached_index(), term)
-                        self._show_sugg(self._merge(local, online))
-                elif kind == "prog_done":
-                    self._on_program_update_done(val)
-                elif kind == "prog_ready":
-                    self._on_program_update_ready(*val)
-                elif kind == "update_done":
-                    self._finish()
-                    estado = val["estado"]
-                    src = savefinder.manifest_source()
-                    total = len(src["jogos"]) or val["total"]
-                    fonte = T('Base em uso: {0}.', src['texto'])
-                    if estado == "atualizado":
-                        novos = total - val["antes"]
-                        extra = T(' ({0:+d} jogos)', novos) if val["antes"] else ""
-                        self.var_status.set(T('Manifesto atualizado: {0} jogos conhecidos{1}. {2}', total, extra, fonte))
-                        messagebox.showinfo(APP_NAME, T('Manifesto atualizado com sucesso!\n\nJogos conhecidos: {0}{1}\n{2}', total, extra, fonte))
-                    elif estado == "em_dia":
-                        self.var_status.set(T('O manifesto já está na versão mais recente ({0} jogos). {1}', total, fonte))
-                        messagebox.showinfo(APP_NAME, T('Você já está com a versão mais recente do manifesto.\n\nJogos conhecidos: {0}\n{1}', total, fonte))
-                    else:
-                        if src["fonte"] == "nenhum":
-                            self.var_status.set(T("Não consegui atualizar o manifesto."))
-                            messagebox.showwarning(APP_NAME, T('Não consegui atualizar o manifesto:\n{0}', val['erro']))
-                        else:
-                            self.var_status.set(T('Não consegui atualizar o manifesto; continuo com a base atual. {0}', fonte))
-                            messagebox.showwarning(APP_NAME,
-                                T('Não consegui atualizar o manifesto:\n{0}\n\nO programa continua funcionando normalmente com a base atual ({1} jogos).\n{2}', val['erro'], total, fonte))
-                elif kind == "restore_done":
-                    ok, erros = val
-                    self.rest_busy = False
-                    self.btn_restore.configure(state="normal")
-                    if ok and not erros:
-                        self.var_status.set(T('Restauração concluída: {0} item(ns).', ok))
-                        messagebox.showinfo(APP_NAME, T('Restauração concluída: {0} item(ns).\n\nAbra o jogo e confira o progresso.', ok))
-                    else:
-                        self.var_status.set(T("A restauração terminou com problemas."))
-                        messagebox.showwarning(APP_NAME, T('Restaurados: {0}\nCom problema: {1}\n\n', ok, len(erros)) + "\n".join(erros[:6]))
-                    if self.tabs.get() == T("Modo de restauração"):
-                        self._restore_refresh()
-                elif kind == "backup_done":
-                    ok, erros, base, njogos, auto = val
-                    self._liberar_backup()
-                    if ok:
-                        self._atualizar_coluna_backup()
-                    if ok and not erros and auto:
-                        self.var_status.set(T('Backup automático ({0}) concluído: {1} item(ns) em {2}', T(auto), ok, base))
-                        self._notify(T("Backup concluído"), T('{0} item(ns) de {1} jogo(s) — {2}', ok, njogos, T(auto)))
-                    elif auto:
-                        self.var_status.set(T("Backup automático terminou com problemas (veja savefinder.log)."))
-                        self._notify(T("Backup automático com problemas"), "\n".join(erros[:2]) or T("veja savefinder.log"))
-                    elif ok and not erros:
-                        self.var_status.set(T('Backup concluído em: {0}', base))
-                        messagebox.showinfo(APP_NAME, T('Backup concluído: {0} item(ns) de {1} jogo(s).\n\nSalvo em:\n{2}', ok, njogos, base))
-                    else:
-                        self.var_status.set(T("Backup terminou com problemas."))
-                        messagebox.showwarning(
-                            APP_NAME,
-                            T('Copiados: {0}\nCom erro: {1}\n\n', ok, len(erros)) + "\n".join(erros[:5]),
-                        )
-                elif kind == "done":
-                    self._finish()
-                    val, marca, ocultas = val
-                    self._preencher_resultados(val)
-                    velhos = self._atualizar_coluna_backup()
-                    if marca:
-                        self.sort_desc[marca[0]] = marca[1]
-                        self._mark_sorted(*marca)
-                    if val:
-                        self.tree.selection_set(self.tree.get_children()[0])
-                        self.var_status.set(
-                            T('{0} caminho(s) encontrado(s).', len(val))
-                            + (T(' {0} pasta(s) vazia(s) ocultada(s).', ocultas) if ocultas else "")
-                            + (T(' {0} jogo(s) com mais de um caminho agrupado(s): clique na setinha para ver cada um.', len(self.grupos)) if self.grupos else "")
-                            + (T(' {0} com o save mais novo que o último backup (⚠).', velhos) if velhos else "")
-                            + T(" Dê dois cliques para abrir a pasta."))
-                    elif ocultas:
-                        self.var_status.set(
-                            T('Só havia {0} pasta(s) vazia(s) (ocultadas). Desmarque "Ocultar resultados improváveis" para vê-las.', ocultas))
-                    else:
-                        self.var_status.set(T("Nenhum caminho encontrado. Salve o jogo antes e tente a busca profunda."))
-                elif kind == "cancelled":
-                    self._finish()
-                    self.var_status.set(T("Operação cancelada."))
-                elif kind == "error":
-                    self._finish()
-                    self.var_status.set(T("Erro: ") + val + T("  (detalhes em savefinder.log)"))
-                elif kind == "backup_check":
-                    self._on_backup_check(val)
-                elif kind == "auto_backup":
-                    self._auto_backup(*val)
-                elif kind == "callback":
-                    val()
-                elif kind == "tray":
-                    if val == "abrir":
-                        self._show_window()
-                    elif val == "sair":
-                        self._quit()
-        except queue.Empty:
+            while not self._saindo:
+                try:
+                    kind, val = self.q.get_nowait()
+                except queue.Empty:
+                    break
+                try:
+                    self._tratar_mensagem(kind, val)
+                except Exception:  # noqa: BLE001
+                    savefinder.log_error(f"erro ao tratar a mensagem interna '{kind}'", exc=True)
+                    self._erro_inesperado()
+                    try:
+                        self._tarefa_terminou()  # nada fica esperando por uma tarefa cujo fim deu erro
+                    except Exception:  # noqa: BLE001
+                        pass
+        finally:
+            if not self._saindo:
+                self.after(100, self._poll)
+
+    def _erro_inesperado(self):
+        try:
+            self.var_status.set(T("Ocorreu um erro inesperado (detalhes em savefinder.log). O programa continua funcionando."))
+        except Exception:  # noqa: BLE001
             pass
-        self.after(100, self._poll)
+
+    def report_callback_exception(self, exc, val, tb):
+        """Erro num botão ou num after(): vai para o savefinder.log (no .exe não há console) e o programa segue."""
+        savefinder.log_error("erro inesperado na interface:\n" + "".join(traceback.format_exception(exc, val, tb)))
+        self._erro_inesperado()
+
+    def _tratar_mensagem(self, kind, val):
+        if kind == "status":
+            self.var_status.set(val)
+        elif kind == "progress":
+            i, n = val
+            if str(self.progress.cget("mode")) != "determinate":
+                self.progress.stop()
+                self.progress.configure(mode="determinate")
+            self.progress.set(i / max(n, 1))
+            self.var_status.set(T('Verificando jogos... {0}/{1}', i, n))
+        elif kind == "sugg":
+            term, online = val
+            self.sugg_cache[term.lower()] = online
+            if term == self.var_nome.get().strip() and not self.suppress:
+                local = savefinder.local_suggest(savefinder.cached_index(), term)
+                self._show_sugg(self._merge(local, online))
+        elif kind == "prog_done":
+            self._on_program_update_done(val)
+        elif kind == "prog_ready":
+            self._on_program_update_ready(*val)
+        elif kind == "update_done":
+            self._finish()
+            estado = val["estado"]
+            src = savefinder.manifest_source()
+            total = len(src["jogos"]) or val["total"]
+            fonte = T('Base em uso: {0}.', src['texto'])
+            if estado == "atualizado":
+                novos = total - val["antes"]
+                extra = T(' ({0:+d} jogos)', novos) if val["antes"] else ""
+                self.var_status.set(T('Manifesto atualizado: {0} jogos conhecidos{1}. {2}', total, extra, fonte))
+                messagebox.showinfo(APP_NAME, T('Manifesto atualizado com sucesso!\n\nJogos conhecidos: {0}{1}\n{2}', total, extra, fonte))
+            elif estado == "em_dia":
+                self.var_status.set(T('O manifesto já está na versão mais recente ({0} jogos). {1}', total, fonte))
+                messagebox.showinfo(APP_NAME, T('Você já está com a versão mais recente do manifesto.\n\nJogos conhecidos: {0}\n{1}', total, fonte))
+            else:
+                if src["fonte"] == "nenhum":
+                    self.var_status.set(T("Não consegui atualizar o manifesto."))
+                    messagebox.showwarning(APP_NAME, T('Não consegui atualizar o manifesto:\n{0}', val['erro']))
+                else:
+                    self.var_status.set(T('Não consegui atualizar o manifesto; continuo com a base atual. {0}', fonte))
+                    messagebox.showwarning(APP_NAME,
+                        T('Não consegui atualizar o manifesto:\n{0}\n\nO programa continua funcionando normalmente com a base atual ({1} jogos).\n{2}', val['erro'], total, fonte))
+        elif kind == "restore_done":
+            ok, erros = val
+            self.rest_busy = False
+            self.btn_restore.configure(state="normal")
+            if ok and not erros:
+                self.var_status.set(T('Restauração concluída: {0} item(ns).', ok))
+                messagebox.showinfo(APP_NAME, T('Restauração concluída: {0} item(ns).\n\nAbra o jogo e confira o progresso.', ok))
+            else:
+                self.var_status.set(T("A restauração terminou com problemas."))
+                messagebox.showwarning(APP_NAME, T('Restaurados: {0}\nCom problema: {1}\n\n', ok, len(erros)) + "\n".join(erros[:6]))
+            if self.tabs.get() == T("Modo de restauração"):
+                self._restore_refresh()
+            self._tarefa_terminou()
+        elif kind == "backup_done":
+            ok, erros, base, njogos, auto = val
+            self._liberar_backup(seguir=False)
+            if ok:
+                self._atualizar_coluna_backup()
+            if ok and not erros and auto:
+                self.var_status.set(T('Backup automático ({0}) concluído: {1} item(ns) em {2}', T(auto), ok, base))
+                self._notify(T("Backup concluído"), T('{0} item(ns) de {1} jogo(s) — {2}', ok, njogos, T(auto)))
+            elif auto:
+                self.var_status.set(T("Backup automático terminou com problemas (veja savefinder.log)."))
+                self._notify(T("Backup automático com problemas"), "\n".join(erros[:2]) or T("veja savefinder.log"))
+            elif ok and not erros:
+                self.var_status.set(T('Backup concluído em: {0}', base))
+                messagebox.showinfo(APP_NAME, T('Backup concluído: {0} item(ns) de {1} jogo(s).\n\nSalvo em:\n{2}', ok, njogos, base))
+            else:
+                self.var_status.set(T("Backup terminou com problemas."))
+                messagebox.showwarning(
+                    APP_NAME,
+                    T('Copiados: {0}\nCom erro: {1}\n\n', ok, len(erros)) + "\n".join(erros[:5]),
+                )
+            if self.tabs.get() == T("Modo de restauração") and not self.rest_run and not self.rest_busy:
+                self._restore_refresh()  # o backup novo (ou os apagados pelo limite) já aparecem na lista
+            self._tarefa_terminou()
+        elif kind == "done":
+            self._finish()
+            val, marca, ocultas = val
+            self._preencher_resultados(val)
+            velhos = self._atualizar_coluna_backup()
+            if marca:
+                self.sort_desc[marca[0]] = marca[1]
+                self._mark_sorted(*marca)
+            if val:
+                self.tree.selection_set(self.tree.get_children()[0])
+                self.var_status.set(
+                    T('{0} caminho(s) encontrado(s).', len(val))
+                    + (T(' {0} pasta(s) vazia(s) ocultada(s).', ocultas) if ocultas else "")
+                    + (T(' {0} jogo(s) com mais de um caminho agrupado(s): clique na setinha para ver cada um.', len(self.grupos)) if self.grupos else "")
+                    + (T(' {0} com o save mais novo que o último backup (⚠).', velhos) if velhos else "")
+                    + T(" Dê dois cliques para abrir a pasta."))
+            elif ocultas:
+                self.var_status.set(
+                    T('Só havia {0} pasta(s) vazia(s) (ocultadas). Desmarque "Ocultar resultados improváveis" para vê-las.', ocultas))
+            else:
+                self.var_status.set(T("Nenhum caminho encontrado. Salve o jogo antes e tente a busca profunda."))
+        elif kind == "cancelled":
+            self._finish()
+            self.var_status.set(T("Operação cancelada."))
+        elif kind == "error":
+            self._finish()
+            self.var_status.set(T("Erro: ") + val + T("  (detalhes em savefinder.log)"))
+        elif kind == "backup_check":
+            self._on_backup_check(val)
+        elif kind == "auto_backup":
+            self._auto_backup(*val)
+        elif kind == "callback":
+            val()
+        elif kind == "tray":
+            if val == "abrir":
+                self._show_window()
+            elif val == "sair":
+                self._pedir_para_sair(self._quit, T("O programa vai fechar assim que a tarefa atual terminar."))
 
     def _finish(self):
         self.busy = False
@@ -1252,7 +1293,7 @@ class App(ctk.CTk):
                     os.startfile(p)  # type: ignore[attr-defined]
                 except Exception:
                     subprocess.Popen(f'explorer "{p}"')  # alternativa se o startfile falhar
-            self.var_status.set(f"Aberto: {p}")
+            self.var_status.set(T("Aberto: {0}", p))
         except Exception as e:  # noqa: BLE001
             messagebox.showerror(
                 APP_NAME,
@@ -1523,17 +1564,28 @@ class App(ctk.CTk):
         self.var_intervalo = tk.StringVar()
         self.ent_intervalo = self._entry(fr, self.var_intervalo, width=110)
         self.ent_intervalo.grid(row=13, column=1, sticky="w", pady=6)
+        self.var_limitar = tk.BooleanVar(value=False)
+        checkbox(14, T("Limitar os backups automáticos de cada jogo"), self.var_limitar, command=self._update_limite_ui)
+        self._label(fr, T("Manter os últimos (por jogo):")).grid(row=15, column=0, sticky="w", pady=6)
+        self.var_limite_n = tk.StringVar()
+        self.ent_limite_n = self._entry(fr, self.var_limite_n, width=110)
+        self.ent_limite_n.grid(row=15, column=1, sticky="w", pady=6)
+        ctk.CTkLabel(fr, text=T("Depois de cada backup automático (\"ao fechar\" ou periódico), os automáticos mais antigos daquele jogo "
+                              "são apagados até sobrar esse número. Backups manuais nunca são apagados. Para um número diferente "
+                              "em um jogo, use \"Limite do jogo...\" no Modo de restauração."),
+                     text_color=MUTED, font=self.f_small, anchor="w", justify="left", wraplength=760).grid(
+            row=16, column=0, columnspan=3, sticky="w")
 
-        self._label(fr, T("Jogos vigiados:")).grid(row=14, column=0, sticky="nw", pady=(12, 4))
+        self._label(fr, T("Jogos vigiados:")).grid(row=17, column=0, sticky="nw", pady=(12, 4))
         ctk.CTkLabel(fr, text=T("Para vigiar um jogo, selecione-o na tabela do Modo de backup e clique em \"Vigiar jogo\". "
                               "O periódico funciona com jogos que têm autosave e com os que não têm."),
                      text_color=MUTED, font=self.f_small, anchor="w", justify="left", wraplength=760).grid(
-            row=15, column=0, columnspan=3, sticky="w")
+            row=18, column=0, columnspan=3, sticky="w")
         f, self.vg_tree = self._make_table(
             fr, (("jogo", T("Jogo"), 260), ("pasta", T("Pasta do jogo"), 300), ("n", T("Caminhos"), 80), ("per", T("Periódico"), 130)), "pasta", height=5)
-        f.grid(row=16, column=0, columnspan=3, sticky="ew", pady=(6, 0))
+        f.grid(row=19, column=0, columnspan=3, sticky="ew", pady=(6, 0))
         v = ctk.CTkFrame(fr, fg_color="transparent")
-        v.grid(row=17, column=0, columnspan=3, sticky="w", pady=(10, 0))
+        v.grid(row=20, column=0, columnspan=3, sticky="w", pady=(10, 0))
         self._button(v, T("Remover vigiado"), self._remove_watch, kind=2).grid(row=0, column=0)
         self.btn_periodico = self._button(v, T("Ligar/desligar periódico no jogo"), self._toggle_periodic, kind=2)
         self.btn_periodico.grid(row=0, column=1, padx=10)
@@ -1543,9 +1595,9 @@ class App(ctk.CTk):
                      text_color=MUTED, font=self.f_small, anchor="w", justify="left", wraplength=760).grid(
             row=1, column=0, columnspan=3, sticky="w", pady=(8, 0))
 
-        titulo(18, T("Ferramentas"))
+        titulo(21, T("Ferramentas"))
         t = ctk.CTkFrame(fr, fg_color="transparent")
-        t.grid(row=19, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        t.grid(row=22, column=0, columnspan=3, sticky="w", pady=(4, 0))
         self._button(t, T("Salvar configurações"), self._settings_save).grid(row=0, column=0)
         self._button(t, T("Diagnóstico"), self._run_diagnostico, kind=2).grid(row=0, column=1, padx=10)
         self._button(t, T("Autoteste"), self._run_autoteste, kind=2).grid(row=0, column=2)
@@ -1553,18 +1605,18 @@ class App(ctk.CTk):
         self._button(t, T("Abrir pasta do programa"), self._open_program_dir, kind=2).grid(row=0, column=4)
         self._button(t, T("Copiar log (sem dados pessoais)"), self._copy_log_anonimo, kind=2).grid(row=1, column=0, columnspan=2, pady=(8, 0), sticky="w")
 
-        titulo(20, T("Atualização do programa"))
+        titulo(23, T("Atualização do programa"))
         u = ctk.CTkFrame(fr, fg_color="transparent")
-        u.grid(row=21, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        u.grid(row=24, column=0, columnspan=3, sticky="w", pady=(4, 0))
         self.btn_novas = self._button(u, T("Novas versões"), self._check_program_update)
         self.btn_novas.grid(row=0, column=0)
         modo = ".exe" if getattr(sys, "frozen", False) else "Python"
         ctk.CTkLabel(u, text=T('Versão instalada: {0} ({1}). Procura no GitHub; se houver versão nova, baixa e pergunta se quer instalar.', savefinder.APP_VERSION, modo),
                      text_color=MUTED, font=self.f_small, anchor="w", justify="left", wraplength=640).grid(row=0, column=1, padx=12)
 
-        titulo(22, T("Idioma"))
+        titulo(25, T("Idioma"))
         li = ctk.CTkFrame(fr, fg_color="transparent")
-        li.grid(row=23, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        li.grid(row=26, column=0, columnspan=3, sticky="w", pady=(4, 0))
         self._label(li, T("Idioma da interface:")).grid(row=0, column=0, sticky="w")
         self.idiomas_map = {nome: cod for cod, nome in savefinder.IDIOMAS.items()}
         self.var_idioma = tk.StringVar(value=savefinder.IDIOMAS.get(self.cfg.get("idioma", "pt-BR"), savefinder.IDIOMAS["pt-BR"]))
@@ -1584,15 +1636,24 @@ class App(ctk.CTk):
         self.cfg["idioma"] = cod
         savefinder.save_settings(self.cfg)
         if messagebox.askyesno(APP_NAME, T("Idioma alterado para {0}. Reiniciar o programa agora para aplicar?", nome)):
-            try:
-                savefinder.reiniciar_programa()
-            except Exception as e:  # noqa: BLE001
-                savefinder.log_error("não consegui reiniciar", exc=True)
-                messagebox.showerror(APP_NAME, T("Não consegui reiniciar o programa:\n{0}", e))
-                return
-            self._quit()
+            self._quando_livre(self._reiniciar_agora, T("O programa vai reiniciar no novo idioma assim que a tarefa atual terminar."))
         else:
             self.var_status.set(T("O idioma será aplicado na próxima vez que o programa for aberto."))
+
+    def _reiniciar_agora(self):
+        try:
+            savefinder.reiniciar_programa()
+        except Exception as e:  # noqa: BLE001
+            savefinder.log_error("não consegui reiniciar", exc=True)
+            messagebox.showerror(APP_NAME, T("Não consegui reiniciar o programa:\n{0}", e))
+            return
+        self._quit()
+
+    def _update_limite_ui(self):
+        self.ent_limite_n.configure(state="normal" if self.var_limitar.get() else "disabled")
+
+    def _texto_limite(self, n):
+        return T("manter todos") if not n else T("manter os últimos {0}", n)
 
     def _update_periodic_ui(self):
         estado = "normal" if self.var_periodico.get() else "disabled"
@@ -1611,7 +1672,10 @@ class App(ctk.CTk):
         self.var_auto.set(bool(c.get("backup_automatico", False)))
         self.var_periodico.set(bool(c.get("periodico_ativo", False)))
         self.var_intervalo.set(str(c.get("intervalo_min", 15)))
+        self.var_limitar.set(bool(c.get("limitar_auto", False)))
+        self.var_limite_n.set(str(c.get("limite_auto", 5) or 5))
         self._update_periodic_ui()
+        self._update_limite_ui()
         for i in self.vg_tree.get_children():
             self.vg_tree.delete(i)
         for n, g in enumerate(c.get("vigiados", [])):
@@ -1627,6 +1691,29 @@ class App(ctk.CTk):
         except ValueError:
             messagebox.showwarning(APP_NAME, T("O limite de tamanho (MB) e o intervalo (minutos) devem ser números inteiros maiores que zero."))
             return
+        limitar = bool(self.var_limitar.get())
+        try:
+            manter = int(self.var_limite_n.get().strip() or "5")
+            if manter <= 0:
+                raise ValueError
+        except ValueError:
+            if limitar:
+                messagebox.showwarning(APP_NAME, T("O número de backups a manter deve ser um número inteiro maior que zero."))
+                return
+            manter = int(self.cfg.get("limite_auto", 5) or 5)
+        self._limite_novo = (limitar, manter, [])
+        antes = savefinder._inteiro(self.cfg.get("limite_auto"), 5) if self.cfg.get("limitar_auto") else 0
+        if limitar and (not antes or manter < antes):  # ligou ou diminuiu (se não, a pergunta já foi feita)
+            excesso = self._excedentes(dict(self.cfg, limitar_auto=True, limite_auto=manter))
+            if excesso:
+                resp = messagebox.askyesnocancel(T("Limite de backups"), T(
+                    "Com esse limite, {0} backup(s) automático(s) antigo(s) de {1} jogo(s) passam do limite.\n\n"
+                    "Sim: apagar agora.\nNão: apagar só no próximo backup automático de cada jogo.\nCancelar: não salvar.",
+                    len(excesso), len({r["pasta_jogo"] for r in excesso})))
+                if resp is None:
+                    return
+                if resp:
+                    self._limite_novo = (limitar, manter, excesso)
         pasta = self.var_pasta_bk.get().strip()
         if pasta:
             try:
@@ -1665,6 +1752,8 @@ class App(ctk.CTk):
             verificar_copia=self.var_verificar.get(), verificar_antes_restaurar=self.var_verif_rest.get(),
             caminhos_longos=self.var_longos.get(), bandeja=self.var_bandeja.get(), iniciar_windows=self.var_iniciar.get(),
             backup_automatico=self.var_auto.get(), periodico_ativo=self.var_periodico.get())
+        limitar, manter, apagar = getattr(self, "_limite_novo", (self.cfg.get("limitar_auto", False), self.cfg.get("limite_auto", 5), []))
+        self.cfg.update(limitar_auto=limitar, limite_auto=manter)
         savefinder.save_settings(self.cfg)
         savefinder._long_cache[0] = 0  # relê o suporte a caminhos longos já
         self._restart_vigia()
@@ -1673,6 +1762,128 @@ class App(ctk.CTk):
         else:
             self._stop_tray()
         self.var_status.set(T("Configurações salvas."))
+        if apagar:
+            self._limpar_excedentes(apagar)
+
+    def _excedentes(self, cfg, pastas=None):
+        try:
+            return savefinder.backups_alem_do_limite(pastas, cfg)
+        except Exception:  # noqa: BLE001
+            savefinder.log_error("não consegui calcular o limite de backups", exc=True)
+            return []
+
+    def _limpar_excedentes(self, lista, depois=None):
+        """Apaga agora os backups automáticos que passaram do limite (em segundo plano, como uma tarefa)."""
+        tarefa = self._tarefa_backups()
+        if tarefa:
+            self.var_status.set(T("{0} Os backups antigos serão apagados no próximo backup automático de cada jogo.", tarefa))
+            return
+        self._limpando = True
+        self.btn_backup.configure(state="disabled")
+
+        def trabalho():
+            try:
+                n, erros = savefinder.aplicar_limite(lista)
+            except Exception as e:  # noqa: BLE001
+                savefinder.log_error("limite de backups falhou", exc=True)
+                n, erros = 0, [f"{type(e).__name__}: {e}"]
+            self.q.put(("callback", lambda: self._fim_limpeza(n, erros, depois)))
+
+        self.var_status.set(T("Apagando backups automáticos antigos..."))
+        threading.Thread(target=trabalho, daemon=True).start()
+
+    def _fim_limpeza(self, n, erros, depois=None):
+        self._limpando = False
+        self.btn_backup.configure(state="normal")
+        self.var_status.set(T("Limite de backups: {0} backup(s) automático(s) antigo(s) apagado(s).", n))
+        if erros:
+            messagebox.showwarning(APP_NAME, T("Alguns arquivos não puderam ser apagados:\n\n") + "\n".join(erros[:5]))
+        if depois:
+            depois()
+        self._tarefa_terminou()
+
+    def _limite_jogo(self):
+        """Janela para escolher quantos backups automáticos manter do jogo selecionado no Modo de restauração."""
+        run = self.rest_run
+        if not run:
+            messagebox.showinfo(APP_NAME, T("Selecione um backup do jogo na lista de cima."))
+            return
+        chave = savefinder.chave_jogo_backup(run["pasta_jogo"])
+        por_jogo = dict(self.cfg.get("limites_jogo") or {})
+        geral = savefinder.limite_do_jogo("", dict(self.cfg, limites_jogo={}))
+        atual = por_jogo.get(chave)
+        modo = tk.StringVar(value="geral" if atual is None else ("todos" if not atual else "ultimos"))
+        numero = tk.StringVar(value=str(atual or geral or 5))
+
+        win = ctk.CTkToplevel(self)
+        _icone_secundaria(win)
+        win.title(T("Limite do jogo"))
+        win.configure(fg_color=BG)
+        win.resizable(False, False)
+        win.transient(self)
+        corpo = ctk.CTkFrame(win, fg_color="transparent")
+        corpo.pack(fill="both", expand=True, padx=24, pady=(20, 8))
+        ctk.CTkLabel(corpo, text=run["jogo"], text_color=TEXT,
+                     font=ctk.CTkFont(family="Segoe UI", size=17, weight="bold"), anchor="w", justify="left").pack(fill="x")
+        ctk.CTkLabel(corpo, text=T("Quantos backups automáticos (\"ao fechar\" e periódico) manter deste jogo. "
+                                   "Backups manuais nunca são apagados."),
+                     text_color=MUTED, font=self.f_small, anchor="w", justify="left", wraplength=460).pack(fill="x", pady=(4, 10))
+
+        def radio(valor, texto):
+            ctk.CTkRadioButton(corpo, text=texto, variable=modo, value=valor, command=lambda: ajustar(),
+                               fg_color="#2f7be0", hover_color="#3d8bf0", border_color=CHECK_BORDER,
+                               text_color=TEXT, font=self.f_normal).pack(anchor="w", pady=4)
+
+        radio("geral", T("Seguir as Configurações ({0})", self._texto_limite(geral)))
+        radio("todos", T("Manter todos"))
+        linha = ctk.CTkFrame(corpo, fg_color="transparent")
+        ctk.CTkRadioButton(linha, text=T("Manter só os últimos:"), variable=modo, value="ultimos", command=lambda: ajustar(),
+                           fg_color="#2f7be0", hover_color="#3d8bf0", border_color=CHECK_BORDER,
+                           text_color=TEXT, font=self.f_normal).pack(side="left")
+        ent = self._entry(linha, numero, width=80)
+        ent.pack(side="left", padx=(8, 0))
+        linha.pack(anchor="w", pady=4)
+
+        def ajustar():
+            ent.configure(state="normal" if modo.get() == "ultimos" else "disabled")
+
+        ajustar()
+        barra = ctk.CTkFrame(win, fg_color="transparent")
+        barra.pack(fill="x", padx=24, pady=(10, 20))
+
+        def salvar():
+            escolha = modo.get()
+            if escolha == "ultimos":
+                try:
+                    n = int(numero.get().strip())
+                    if n <= 0:
+                        raise ValueError
+                except ValueError:
+                    messagebox.showwarning(APP_NAME, T("O número de backups a manter deve ser um número inteiro maior que zero."), parent=win)
+                    return
+                por_jogo[chave] = n
+            elif escolha == "todos":
+                por_jogo[chave] = 0
+            else:
+                por_jogo.pop(chave, None)
+            win.destroy()
+            self.cfg["limites_jogo"] = por_jogo
+            savefinder.save_settings(self.cfg)
+            efetivo = savefinder.limite_do_jogo(chave, self.cfg)
+            texto = self._texto_limite(efetivo)
+            if escolha == "geral":
+                texto = T("segue as Configurações ({0})", texto)
+            self.var_status.set(T('Limite de "{0}": {1}.', run["jogo"], texto))
+            excesso = self._excedentes(self.cfg, [run["pasta_jogo"]])
+            if excesso and messagebox.askyesno(T("Limite de backups"), T(
+                    'Apagar agora {0} backup(s) automático(s) antigo(s) de "{1}"?\n\n'
+                    "Não: eles serão apagados no próximo backup automático deste jogo.", len(excesso), run["jogo"])):
+                self._limpar_excedentes(excesso, depois=self._restore_refresh)
+
+        self._button(barra, T("Salvar"), salvar).pack(side="right")
+        self._button(barra, T("Cancelar"), win.destroy, kind=2).pack(side="right", padx=(0, 10))
+        win.after(50, lambda: (win.lift(), win.focus_force()))
+        return win
 
     @staticmethod
     def _texto_periodico(g):
@@ -1716,6 +1927,7 @@ class App(ctk.CTk):
     # --------------------------------------------- diagnóstico e autoteste
     def _show_report(self, titulo, linhas):
         win = ctk.CTkToplevel(self)
+        _icone_secundaria(win)
         win.title(titulo)
         win.geometry("900x600")
         win.configure(fg_color=BG)
@@ -1857,9 +2069,10 @@ class App(ctk.CTk):
         self._button(top, T("Atualizar lista"), self._restore_refresh).grid(row=0, column=0)
         self._button(top, T("Abrir pasta de backups"), self._open_backups_dir, kind=2).grid(row=0, column=1, padx=10)
         self._button(top, T("Verificar todos os backups"), self._verify_all, kind=2).grid(row=0, column=2)
+        self._button(top, T("Limite do jogo..."), self._limite_jogo, kind=2).grid(row=0, column=3, padx=(10, 0))
         self.var_rest_info = tk.StringVar()
         ctk.CTkLabel(top, textvariable=self.var_rest_info, text_color=MUTED, font=self.f_small, anchor="w").grid(
-            row=0, column=3, padx=14)
+            row=0, column=4, padx=14)
 
         f1, self.bk_tree = self._make_table(
             rest, (("jogo", T("Jogo"), 260), ("loja", T("Loja"), 130), ("data", T("Data do backup"), 160),
@@ -1875,7 +2088,7 @@ class App(ctk.CTk):
         self.var_nova_base = tk.StringVar()
         self._entry(base, self.var_nova_base).grid(row=0, column=1, sticky="ew")
         self._button(base, T("Aplicar"), self._restore_plan, width=100, kind=2).grid(row=0, column=2, padx=(10, 0))
-        self._button(base, "Procurar...", self._pick_new_base, width=130).grid(row=0, column=3, padx=(10, 0))
+        self._button(base, T("Procurar..."), self._pick_new_base, width=130).grid(row=0, column=3, padx=(10, 0))
         ctk.CTkLabel(
             rest, text=T("Use se o jogo foi reinstalado em outra pasta ou disco e o programa não o encontrou sozinho."),
             text_color=MUTED, font=self.f_small, anchor="w",
@@ -2028,6 +2241,10 @@ class App(ctk.CTk):
     def _restore(self):
         if self.rest_busy:
             return
+        tarefa = self._tarefa_backups()
+        if tarefa:
+            messagebox.showinfo(APP_NAME, T("{0} Espere terminar e tente de novo.", tarefa))
+            return
         run = self.rest_run
         if not run:
             messagebox.showinfo(APP_NAME, T("Selecione um backup na lista de cima."))
@@ -2111,6 +2328,7 @@ class App(ctk.CTk):
         sel = self.it_tree.selection()
         indices = [int(sel[0])] if sel else list(range(len(self.rest_run["itens"])))
         win = ctk.CTkToplevel(self)
+        _icone_secundaria(win)
         win.title(f"Backup × PC — {self.rest_run['jogo']} ({self.rest_run['data']})")
         win.geometry("980x560")
         win.configure(fg_color=BG)
@@ -2210,6 +2428,10 @@ class App(ctk.CTk):
             messagebox.showinfo(T("Verificação dos backups"), msg)
 
     def _delete_backup(self):
+        tarefa = self._tarefa_backups()
+        if tarefa:
+            messagebox.showinfo(APP_NAME, T("{0} Espere terminar e tente de novo.", tarefa))
+            return
         run = self.rest_run
         if not run:
             messagebox.showinfo(APP_NAME, T("Selecione um backup na lista de cima."))
@@ -2284,9 +2506,10 @@ class App(ctk.CTk):
     def _start_backup(self, items, pastas, auto="", sessao=""):
         """Confere tamanho e duplicatas em segundo plano; depois (_on_backup_check) pergunta e copia.
         auto = "" (manual) ou o tipo do backup automático ("ao fechar", "periódico")."""
-        if self.backup_busy:
+        tarefa = self._tarefa_backups()
+        if tarefa:
             if not auto:
-                self.var_status.set(T("Já existe um backup em andamento."))
+                self.var_status.set(T("{0} Espere terminar e tente de novo.", tarefa))
             return
         self.backup_busy = True
         self._sessao_backup = sessao  # periódico "substituir": a sessão de jogo deste backup
@@ -2369,6 +2592,10 @@ class App(ctk.CTk):
                     erros = savefinder.excluir_backup(velho)
                     savefinder.log_info(f"periódico substituído: {velho['jogo']} {velho['data']}"
                                         + (f" ({len(erros)} erro(s))" if erros else ""))
+            if auto in savefinder.ROTULOS_AUTO and res[0] and not res[1]:
+                # deu certo: os automáticos que passaram do limite deste jogo saem (manuais nunca)
+                pastas_bk = [savefinder.pasta_backup_do_jogo(j, a, res[2] or None) for j, a, _c in items]
+                savefinder.aplicar_limite(savefinder.backups_alem_do_limite(pastas_bk, self.cfg))
             self.q.put(("backup_done", (*res, njogos, auto)))
         except Exception as e:  # noqa: BLE001
             savefinder.log_error("backup falhou", exc=True)
@@ -2420,26 +2647,71 @@ class App(ctk.CTk):
             )
             self.vigia.start()
 
-    def _liberar_backup(self):
-        """Fim de um backup (feito, pulado ou cancelado): libera o botão e começa o próximo automático da fila."""
+    def _liberar_backup(self, seguir=True):
+        """Fim de um backup (feito, pulado ou cancelado): libera o botão; com seguir, roda o que esperava (fila, fechar...)."""
         self.backup_busy = False
         self.btn_backup.configure(state="normal")
-        if self.fila_auto:
+        if seguir:
+            self._tarefa_terminou()
+
+    # Backup, restauração, exclusão e limpeza do limite mexem nos mesmos arquivos: uma por vez.
+    def _tarefa_backups(self):
+        """Frase da tarefa com os backups em andamento, ou "" se não há nenhuma."""
+        if self.backup_busy:
+            return T("Um backup está em andamento.")
+        if self.rest_busy:
+            return T("Uma restauração está em andamento.")
+        if self._limpando:
+            return T("Os backups automáticos antigos estão sendo apagados.")
+        return ""
+
+    def _tarefa_terminou(self):
+        """Fim de backup, restauração ou limpeza: roda o fechar/atualizar pendente ou o próximo backup da fila."""
+        if self._saindo or self._tarefa_backups():
+            return
+        if self._acao_pendente:
+            self.after(150, self._rodar_pendente)
+        elif self.fila_auto:
             self.after(300, self._proximo_auto)
 
+    def _rodar_pendente(self):
+        if not self._acao_pendente or self._tarefa_backups():
+            return  # outra tarefa começou: quando ela acabar, _tarefa_terminou chama de novo
+        acao, self._acao_pendente = self._acao_pendente, None
+        acao()
+
+    def _quando_livre(self, acao, aviso):
+        """Roda a ação agora ou, se houver tarefa com os backups, assim que ela terminar (sem cortar a cópia)."""
+        if not self._tarefa_backups():
+            acao()
+            return
+        self._acao_pendente = acao
+        self.var_status.set(aviso)
+        savefinder.log_info("ação adiada até a tarefa em andamento terminar")
+
+    def _pedir_para_sair(self, acao, aviso):
+        """Fechar no meio de um backup ou restauração deixaria a cópia pela metade: pergunta e espera, se o usuário quiser."""
+        tarefa = self._tarefa_backups()
+        if not tarefa:
+            acao()
+            return
+        self._show_window()
+        if messagebox.askyesno(APP_NAME, T("{0}\n\nSe o programa fechar agora, o trabalho fica pela metade.\n\nFechar assim que terminar?", tarefa)):
+            self._quando_livre(acao, aviso)
+
     def _proximo_auto(self):
-        if self.backup_busy or not self.fila_auto:
+        if self._tarefa_backups() or self._acao_pendente or not self.fila_auto:
             return
         g, tipo = self.fila_auto.pop(0)
         self._auto_backup(g, tipo)
 
     def _auto_backup(self, g, tipo="ao fechar"):
-        if self.backup_busy:
-            # outro backup em andamento: entra na fila (um pedido por jogo e tipo) em vez de ser descartado
+        if self._tarefa_backups() or self._acao_pendente:
+            # outra tarefa em andamento: entra na fila (um pedido por jogo e tipo) em vez de ser descartado
             chave = (g.get("jogo"), str(g.get("appid") or ""), tipo)
             if not any((x[0].get("jogo"), str(x[0].get("appid") or ""), x[1]) == chave for x in self.fila_auto):
                 self.fila_auto.append((g, tipo))
-                savefinder.log_info(f"backup automático ({tipo}) de {g.get('jogo')} na fila: outro backup em andamento")
+                savefinder.log_info(f"backup automático ({tipo}) de {g.get('jogo')} na fila: outra tarefa em andamento")
             return
         items = [(g["jogo"], g.get("appid", ""), p) for p in g.get("caminhos", []) if savefinder.is_reg(p) or os.path.exists(savefinder.lp(p))]
         if not items:
@@ -2482,9 +2754,10 @@ class App(ctk.CTk):
                 self.tray_avisou = True
                 self._notify(APP_NAME, T("Continua rodando na bandeja. Clique no ícone para abrir; \"Sair\" encerra."))
             return
-        self._quit()
+        self._pedir_para_sair(self._quit, T("O programa vai fechar assim que a tarefa atual terminar."))
 
     def _quit(self):
+        self._saindo = True
         self._save_live_options()
         if self.vigia:
             self.vigia.parar()
@@ -2599,6 +2872,29 @@ def _aplicar_icone(janela):
             janela.iconbitmap(ico)
         except Exception:  # noqa: BLE001
             pass
+
+
+def _icone_secundaria(janela):
+    """
+    Ícone do programa nas janelas secundárias (CTkToplevel). A biblioteca põe o ícone dela uns 200 ms depois
+    de abrir a janela, então o nosso é aplicado na hora e de novo logo depois disso.
+    """
+    ico = savefinder.caminho_icone()
+    if not ico or os.name != "nt":
+        return
+
+    def por():
+        try:
+            if janela.winfo_exists():
+                janela.iconbitmap(ico)
+        except Exception:  # noqa: BLE001
+            pass
+
+    por()
+    try:
+        janela.after(300, por)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def desinstalar_interativo(argv):

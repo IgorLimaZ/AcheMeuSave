@@ -3,6 +3,17 @@
 Todas as mudanças de cada versão do Ache meu Save. A versão mais nova fica no topo.
 Os arquivos de cada versão ficam na página de [Releases](../../releases).
 
+## 1.0.10
+
+- **Limite de backups automáticos por jogo**, opcional: em Configurações > Backups automáticos, **Limitar os backups automáticos de cada jogo** mantém só os últimos N backups "ao fechar" e periódicos de cada jogo (você escolhe o número). O padrão continua sendo guardar todos.
+- **Limite jogo a jogo:** no Modo de restauração, **Limite do jogo...** escolhe um número diferente para o jogo selecionado (ou manter todos), e essa escolha vale mais que a das Configurações. Funciona com qualquer jogo que tenha backup, vigiado ou não.
+- **Backups manuais nunca são apagados** pelo limite. Os antigos só saem depois que o novo backup automático deu certo; ao mudar o limite, o programa pergunta se apaga os que já passaram agora ou no próximo backup.
+- **Fechar no meio de um backup não corta mais a cópia:** se um backup, uma restauração ou a limpeza do limite estiver em andamento ao sair, atualizar ou trocar o idioma, o programa avisa e fecha sozinho assim que o trabalho terminar.
+- **Uma coisa de cada vez:** backup, restauração, exclusão e limpeza do limite não rodam mais ao mesmo tempo; os backups automáticos esperam na fila. Restaurar um backup que já foi apagado é cancelado antes de mexer no save.
+- **O histórico dos backups não se perde mais:** se a lista de backups de um jogo estiver em uso por outro programa, ela não é regravada por cima; uma lista danificada ganha uma cópia de segurança, e a lista salva pelo Bloco de Notas agora é lida normalmente.
+- **Mais resistente a erros:** um erro inesperado não faz mais o programa parar de tratar as tarefas em segundo plano (inclusive os backups automáticos); ele fica anotado no savefinder.log.
+- Os botões "Procurar..." do Modo de backup e do Modo de restauração agora aparecem traduzidos em inglês e espanhol.
+
 ## 1.0.9
 
 - **Seus jogos ao abrir:** a tabela do Modo de backup já mostra os jogos com backup salvo e os vigiados, sem precisar verificar o PC. O botão "Verificar todos os jogos do PC" continua para procurar outros.

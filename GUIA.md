@@ -206,6 +206,9 @@ Serve para **devolver** um save de um backup.
 - **Atualizar lista:** relê a pasta de backups.
 - **Abrir pasta de backups:** abre a pasta no Explorador.
 - **Verificar todos os backups:** confere a integridade de todos, para saber se algum arquivo foi alterado ou corrompido.
+- **Limite do jogo...:** escolhe quantos backups automáticos manter do jogo selecionado na lista: **Seguir as Configurações**, **Manter todos** ou **Manter só os últimos** (você escolhe o número). A escolha do jogo vale mais que a das Configurações. Backups manuais nunca são apagados.
+
+![Janela Limite do jogo](docs/img/guia-6-limite-do-jogo.png)
 
 ### Lista de backups
 Colunas: **Jogo**, **Loja**, **Data do backup**, **Itens** e **Tipo**. Selecione um backup para ver o plano de restauração na tabela de baixo. A **Loja** é gravada junto com o backup; nos backups feitos antes da versão 1.0.5 ela é calculada pelo caminho de origem.
@@ -221,6 +224,7 @@ Colunas: **Item do backup**, **Situação** e **Será restaurado em**.
 - **Ver arquivos:** lista os arquivos do backup.
 - **Verificar integridade:** confere se os arquivos do backup selecionado não foram alterados.
 - **Excluir backup:** apaga o backup selecionado do disco (pede confirmação).
+- **Uma coisa de cada vez:** backup, restauração, exclusão e limpeza do limite não acontecem ao mesmo tempo. Se uma delas estiver em andamento, o programa pede para esperar, e os backups automáticos esperam na fila. Se o backup escolhido já tiver sido apagado (pelo limite ou pela substituição do periódico), a restauração é cancelada antes de mexer no save.
 - **Restaurar:** devolve os arquivos aos destinos mostrados. **Feche o jogo antes:** o programa avisa se o jogo ou o launcher estiver aberto, porque ele poderia sobrescrever o save restaurado. Também pede confirmação e avisa se houver itens ignorados ou arquivos executáveis no backup.
 
 
@@ -276,12 +280,13 @@ Lembre de clicar em **Salvar configurações** depois de mudar algo.
 - **Suporte a caminhos longos, acima de 260 caracteres:** necessário para alguns jogos com pastas muito profundas.
 
 ### Bandeja e inicialização
-- **Continuar rodando na bandeja do Windows ao fechar a janela:** o programa vai para a bandeja (perto do relógio) em vez de encerrar. Necessário para o backup automático continuar funcionando com a janela fechada.
+- **Continuar rodando na bandeja do Windows ao fechar a janela:** o programa vai para a bandeja (perto do relógio) em vez de encerrar. Necessário para o backup automático continuar funcionando com a janela fechada. Se você fechar o programa (ou ele for se atualizar) durante um backup, uma restauração ou a limpeza do limite, ele pergunta e fecha sozinho assim que o trabalho terminar, para não deixar nenhuma cópia pela metade.
 - **Iniciar com o Windows:** abre o programa ao ligar o PC (escondido na bandeja, se a opção anterior estiver ligada).
 
 ### Backups automáticos
 - **Backup automático quando um jogo vigiado fechar:** o programa percebe o jogo fechar e faz o backup.
 - **Backup periódico enquanto o jogo está aberto:** faz backups em intervalos enquanto você joga. Defina **Repetir a cada (minutos)** (padrão 15).
+- **Limitar os backups automáticos de cada jogo:** desligado por padrão (o programa guarda todos). Ligado, depois de cada backup automático ("ao fechar" ou periódico) os automáticos mais antigos daquele jogo são apagados até sobrar o número de **Manter os últimos (por jogo)**. Backups manuais nunca são apagados. Ao salvar, se algum jogo já passar do limite, o programa pergunta se apaga agora ou só no próximo backup automático. Para um número diferente em um jogo, use **Limite do jogo...** no Modo de restauração.
 - **Jogos vigiados:** lista dos jogos marcados em **Vigiar jogo**. **Remover vigiado** tira o jogo da lista. **Ligar/desligar periódico no jogo** controla o periódico por jogo. **Periódico: nova versão / substituir** escolhe, jogo a jogo, o que o backup periódico faz: **Nova versão** cria um backup novo a cada intervalo; **Substitui** guarda só o último backup periódico de cada vez que você joga (cada novo troca o anterior da mesma sessão). Backups manuais e "ao fechar" nunca são substituídos, e o anterior só é apagado depois que o novo deu certo.
 
 ### Ferramentas
@@ -577,6 +582,9 @@ Used to **put back** a save from a backup.
 - **Refresh list:** rereads the backups folder.
 - **Open backups folder:** opens the folder in Explorer.
 - **Verify all backups:** checks the integrity of all of them, to find out whether any file was changed or corrupted.
+- **Game limit...:** chooses how many automatic backups to keep for the game selected in the list: **Follow Settings**, **Keep all** or **Keep only the latest** (you choose the number). The game's choice takes priority over the one in Settings. Manual backups are never deleted.
+
+![Game limit window](docs/img/guia-6-limite-do-jogo.png)
 
 ### Backup list
 Columns: **Game**, **Store**, **Backup date**, **Items** and **Type**. Select a backup to see the restore plan in the table below. The **Store** is saved with the backup; for backups made before version 1.0.5 it is worked out from the source path.
@@ -592,6 +600,7 @@ Columns: **Backup item**, **Status** and **Will be restored to**.
 - **View files:** lists the files in the backup.
 - **Verify integrity:** checks that the selected backup's files were not altered.
 - **Delete backup:** deletes the selected backup from disk (asks for confirmation).
+- **One thing at a time:** backup, restore, deletion and the limit cleanup never run at the same time. If one of them is in progress, the program asks you to wait, and automatic backups wait in line. If the chosen backup has already been deleted (by the limit or by the periodic replacement), the restore is canceled before touching the save.
 - **Restore:** puts the files back in the destinations shown. **Close the game first:** the program warns you if the game or its launcher is open, because it could overwrite the restored save. It also asks for confirmation and warns if there are ignored items or executable files in the backup.
 
 
@@ -647,12 +656,13 @@ Remember to click **Save settings** after changing something.
 - **Long path support, above 260 characters:** needed for some games with very deep folders.
 
 ### Tray and startup
-- **Keep running in the Windows tray when the window is closed:** the program goes to the tray (near the clock) instead of quitting. Needed for automatic backup to keep working with the window closed.
+- **Keep running in the Windows tray when the window is closed:** the program goes to the tray (near the clock) instead of quitting. Needed for automatic backup to keep working with the window closed. If you close the program (or it is about to update) during a backup, a restore or the limit cleanup, it asks and closes by itself as soon as the work is done, so no copy is left half done.
 - **Start with Windows:** opens the program when the PC starts (hidden in the tray if the previous option is on).
 
 ### Automatic backups
 - **Automatic backup when a watched game closes:** the program notices the game closing and makes the backup.
 - **Periodic backup while the game is open:** makes backups at intervals while you play. Set **Repeat every (minutes):** (default 15).
+- **Limit the automatic backups of each game:** off by default (the program keeps all of them). When on, after each automatic backup ("on close" or periodic) the oldest automatic backups of that game are deleted until only the number in **Keep the latest (per game)** is left. Manual backups are never deleted. When you save, if a game is already over the limit, the program asks whether to delete them now or only at the next automatic backup. For a different number in one game, use **Game limit...** in Restore mode.
 - **Watched games:** the list of games marked with **Watch game**. **Stop watching** removes the game from the list. **Turn periodic on/off for the game** controls periodic backup per game. **Periodic: new version / replace** chooses, game by game, what the periodic backup does: **New version** creates a new backup at each interval; **Replaces** keeps only the latest periodic backup of each play session (each new one replaces the previous one from the same session). Manual and "on close" backups are never replaced, and the previous one is only deleted after the new one succeeds.
 
 ### Tools
@@ -948,6 +958,9 @@ Sirve para **devolver** una partida desde un backup.
 - **Actualizar lista:** vuelve a leer la carpeta de backups.
 - **Abrir carpeta de backups:** abre la carpeta en el Explorador.
 - **Verificar todos los backups:** comprueba la integridad de todos, para saber si algún archivo fue alterado o se corrompió.
+- **Límite del juego...:** elige cuántos backups automáticos mantener del juego seleccionado en la lista: **Seguir la Configuración**, **Mantener todos** o **Mantener solo los últimos** (tú eliges el número). La elección del juego tiene prioridad sobre la de la Configuración. Los backups manuales nunca se borran.
+
+![Ventana Límite del juego](docs/img/guia-6-limite-do-jogo.png)
 
 ### Lista de backups
 Columnas: **Juego**, **Tienda**, **Fecha del backup**, **Elementos** y **Tipo**. Selecciona un backup para ver el plan de restauración en la tabla de abajo. La **Tienda** se guarda junto con el backup; en los backups hechos antes de la versión 1.0.5 se calcula por la ruta de origen.
@@ -963,6 +976,7 @@ Columnas: **Elemento del backup**, **Situación** y **Se restaurará en**.
 - **Ver archivos:** lista los archivos del backup.
 - **Verificar integridad:** comprueba que los archivos del backup seleccionado no se hayan alterado.
 - **Eliminar backup:** borra del disco el backup seleccionado (pide confirmación).
+- **Una cosa a la vez:** backup, restauración, eliminación y limpieza del límite no ocurren al mismo tiempo. Si una de ellas está en curso, el programa pide esperar, y los backups automáticos esperan en la cola. Si el backup elegido ya fue borrado (por el límite o por el reemplazo del periódico), la restauración se cancela antes de tocar la partida.
 - **Restaurar:** devuelve los archivos a los destinos mostrados. **Cierra el juego antes:** el programa avisa si el juego o su launcher están abiertos, porque podrían sobrescribir la partida restaurada. También pide confirmación y avisa si hay elementos ignorados o archivos ejecutables en el backup.
 
 
@@ -1018,12 +1032,13 @@ Recuerda hacer clic en **Guardar configuración** después de cambiar algo.
 - **Compatibilidad con rutas largas, de más de 260 caracteres:** necesario para algunos juegos con carpetas muy profundas.
 
 ### Bandeja e inicio
-- **Seguir ejecutándose en la bandeja de Windows al cerrar la ventana:** el programa pasa a la bandeja (junto al reloj) en lugar de cerrarse. Necesario para que el backup automático siga funcionando con la ventana cerrada.
+- **Seguir ejecutándose en la bandeja de Windows al cerrar la ventana:** el programa pasa a la bandeja (junto al reloj) en lugar de cerrarse. Necesario para que el backup automático siga funcionando con la ventana cerrada. Si cierras el programa (o va a actualizarse) durante un backup, una restauración o la limpieza del límite, pregunta y se cierra solo en cuanto termina el trabajo, para no dejar ninguna copia a medias.
 - **Iniciar con Windows:** abre el programa al encender el PC (oculto en la bandeja, si la opción anterior está activada).
 
 ### Backups automáticos
 - **Backup automático cuando se cierre un juego vigilado:** el programa nota que el juego se cierra y hace el backup.
 - **Backup periódico mientras el juego está abierto:** hace backups a intervalos mientras juegas. Define **Repetir cada (minutos):** (por defecto 15).
+- **Limitar los backups automáticos de cada juego:** desactivado por defecto (el programa guarda todos). Activado, después de cada backup automático ("al cerrar" o periódico) los automáticos más antiguos de ese juego se borran hasta que quede el número de **Mantener los últimos (por juego)**. Los backups manuales nunca se borran. Al guardar, si algún juego ya pasa del límite, el programa pregunta si los borra ahora o solo en el próximo backup automático. Para un número distinto en un juego, usa **Límite del juego...** en el Modo de restauración.
 - **Juegos vigilados:** lista de los juegos marcados con **Vigilar juego**. **Dejar de vigilar** quita el juego de la lista. **Activar/desactivar periódico en el juego** controla el periódico por juego. **Periódico: nueva versión / reemplazar** elige, juego por juego, qué hace el backup periódico: **Nueva versión** crea un backup nuevo en cada intervalo; **Reemplaza** guarda solo el último backup periódico de cada vez que juegas (cada nuevo sustituye al anterior de la misma sesión). Los backups manuales y "al cerrar" nunca se reemplazan, y el anterior solo se borra después de que el nuevo salió bien.
 
 ### Herramientas
